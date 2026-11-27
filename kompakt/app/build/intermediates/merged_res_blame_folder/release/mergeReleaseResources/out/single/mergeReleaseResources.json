@@ -1,0 +1,58 @@
+[
+    {
+        "merged": "de.braininger.lite.app-release-4:/xml_tasten_dienst.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/xml/tasten_dienst.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_kasten.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/kasten.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_pfeil_unten.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/pfeil_unten.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_plus.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/plus.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_aktualisieren.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/aktualisieren.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_quadrat_weiss.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/quadrat_weiss.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_pfeil_links.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/pfeil_links.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_punkt_schwarz.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/punkt_schwarz.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_pfeil_rechts.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/pfeil_rechts.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_punkt.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/punkt.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_kasten_voll.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/kasten_voll.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_symbol.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/symbol.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_pfeil_oben.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/pfeil_oben.xml"
+    },
+    {
+        "merged": "de.braininger.lite.app-release-4:/drawable_quadrat.xml.flat",
+        "source": "de.braininger.lite.app-main-5:/drawable/quadrat.xml"
+    }
+]

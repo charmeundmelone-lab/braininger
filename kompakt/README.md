@@ -9,12 +9,22 @@ keine Google-Dienste). Zweig `kompakt-lite`, gebaut von `.github/workflows/kompa
   Alles andere ist in Seiten geteilt, Blättern mit Pfeilen unten oder Lautstärketasten (kurz drücken). Passt eine
   Liste auf eine Seite, fällt die Blätterleiste weg. Eine Aufnahme liest sich wie ein Buch (StaticLayout mit deutscher
   Silbentrennung, an Zeilengrenzen in Seiten geschnitten).
-- Startseite wie ein Notizbuch-Umschlag: Wochentag klein in Versalien, Datum groß. Darunter Knopf, Aufgaben („Heute: …“),
-  Einkauf, Tagebuch.
+- Startseite wie ein Notizbuch-Umschlag: Wochentag klein in Versalien, Datum groß. Darunter Knopf, Aufgaben, Einkauf,
+  Tagebuch. Unter „Aufgaben“ steht seit 27.11. genau eine Sache, die jetzt dran ist (die erste aus dem vordersten
+  Korb), ganz lesbar mit Kästchen; Abhaken zeigt rechts oben „Rückgängig“. Darunter der Knopf „25 Minuten
+  dranbleiben“ (Fokus-Zeit, siehe unten). Der alte Hinweis „Lauter-Taste 1 Sekunde halten“ war seit 10.11. falsch
+  und ist weg.
+- Fokus-Zeit (Pomodoro, Jans Wunsch aus der Gassi-Aufnahme 27.11.): 25 Minuten an der gezeigten Aufgabe, dann
+  5 Minuten Pause. Ende per Android-Wecker (`Fokus.kt`, `FokusEmpfaenger`, exakter Wecker, geht auch bei dunklem
+  Bildschirm): viermal vibrieren + Hinweis „25 Minuten geschafft“, nach der Pause einmal lang. Der Knopf zeigt „Noch
+  18 Min · Beenden“ bzw. „Pause, noch 4 Min · Weiter“. Auch in jeder aufgeklappten Aufgabe.
 - Aufgaben in drei ruhigen Körben nach Jans Regeln (Grill Kalender/ADHS 20.10.2026): Heute, Diese Woche, Irgendwann.
   Keine Uhrzeiten, keine Zahlen, kein „überfällig“: Liegengebliebenes steht unter Heute mit „seit Fr.“, eine Frist von
   morgen wandert schon heute nach Heute. Freier Platz gibt Aufgaben zwei Zeilen. Antippen klappt auf (ganzer Text,
-  Frist, Bezug, Sprung in die Aufnahme), Kästchen hakt ab (nur lokal gespeichert).
+  Frist, Bezug, Sprung in die Aufnahme), Kästchen hakt ab (nur lokal gespeichert). „Irgendwann“ ist zugeklappt
+  („Ansehen“), damit vorn steht, was dran ist. Erledigtes steht bis Mitternacht unter „Heute geschafft“.
+  Fehler bis 0.1.31: mit einer aufgeklappten Aufgabe sprang jede Seite zurück zu ihr, Blättern ging nicht mehr.
+  Jetzt springt die Liste nur direkt nach dem Aufklappen dorthin (`zurAufgabeSpringen`).
 - Tagebuch: jeder Tag mit Inhalt ein Kapitel auf neuer Seite (VOR 2 TAGEN · Freitag · 6. November 2026 · kurzer Strich),
   darunter der Tagesüberblick vom Laptop (ganz lesbar per Antippen) und die Gedanken mit Uhrzeit und Kurzsatz. Leere
   Aufnahmen zugeklappt in einer leisen Zeile. Der Laptop legt für jeden Kompakt-Tag den Platzhalter
@@ -28,9 +38,11 @@ keine Google-Dienste). Zweig `kompakt-lite`, gebaut von `.github/workflows/kompa
   Gedanken führen“ und „Wieder als Nachtrag anhängen“ sind nur am Kompakt vermerkt (Einstellung `los:<id>`).
 - Einkauf: Supermarkt nach Gängen, andere Läden (dm, Bäcker) unter ihrem Namen. Der Laptop liefert Abteilungen als
   Kennung (`kuehlregal`); bis 8.11. landete deshalb alles unter „Sonstiges“.
-- Unten auf der Einkaufsseite fest: „Im Laden“ (nur Offenes, groß, Bildschirm bleibt an, Antippen legt still in den
-  Korb, unten „Rückgängig: …“) und „Teilen“ (Text nach Laden und Gang über das Android-Teilen-Fenster, Jan wählt
-  selbst z. B. Anna in WhatsApp; nichts geht automatisch raus).
+- Seit 27.11. nur noch eine Einkaufsansicht (vorher Liste + „Im Laden“): zwei Sachen pro Reihe als Kacheln, so
+  passen etwa doppelt so viele auf eine Seite. Antippen legt in den Korb (rutscht ans Ende, kurzes Vibrieren), unten
+  fest „Rückgängig: …“ und „Teilen“ (Text nach Laden und Gang über das Android-Teilen-Fenster, Jan wählt selbst,
+  nichts geht automatisch raus). Der Bildschirm bleibt auf dieser Seite an. Beim Hinzufügen steht der geratene Gang
+  über der Tastatur („Kommt zu Kühlregal“), weil die Gang-Knöpfe meist darunter verschwinden.
 - Reine Einkaufs-Ansagen („Einkauf: Bananen, …“, keine Aufgabe) stehen im Tagebuch als leise Zeile
   „23:29 Einkauf: Bananen, Vollkornbrot, Zahnpasta“ und machen aus einem Tag kein Kapitel. Der Laptop legt für
   solche Ansagen schon keine Notiz an.
@@ -102,9 +114,10 @@ WLAN ist bewusst aus: das Öffnen eines Ports im Netz hat der Auto-Mode blockier
 
 ## Offen
 - Offline+-Warnung mit echtem Schalter, Akku über einen Tag mit Dienst.
-- Nach MuditaOS K 2.0 (21.11.) geprüft am 27.11.: Rechte, Mikrofon, Abgleich ok; das Update hatte die
-  die Akku-Einschränkung stand am 27.11. wieder auf „ignore“ (Ursache unklar, Update oder Mudita selbst), der Laptop
-  hob sie beim Anstecken auf.
+- Nach MuditaOS K 2.0 (21.11.) geprüft am 27.11.: Rechte, Mikrofon, Abgleich ok. Die Akku-Einschränkung stand
+  wieder auf „ignore“ (Ursache unklar, Update oder Mudita selbst), der Laptop hob sie beim Anstecken auf.
+- Testlauf: `bash kompakt/werkzeug/testlauf.sh <ordner> [apk]` fotografiert alle Seiten und holt danach die App
+  zurück, die vorn war.
 - Geprüft und verworfen (8.11.): „Abgelegt“-Bildschirm nach dem Stoppen (Vibration reicht, E-Ink würde zweimal
   flackern), Fragen an alle Notizen (Antwort käme erst am Kabel), Tageszeile auf der Startseite (steht im Tagebuch).
   Nachsprechen ist inzwischen als Knopf „Weitersprechen“ gebaut.

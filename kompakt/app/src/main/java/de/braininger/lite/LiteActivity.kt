@@ -381,7 +381,7 @@ class LiteActivity : Activity() {
         if (mitFuss) {
             (v as? ViewGroup)?.removeAllViews() // die Zeilen werden gleich neu verteilt
             seite = gewuenscht
-            v = inhalt(breite, ganz - dp(52))
+            v = inhalt(breite, ganz - dp(60)) // Fuß: 2 dp Linie + 58 dp Pfeilzeile
         }
         koerper.addView(v, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -735,28 +735,15 @@ class LiteActivity : Activity() {
      * Drei ruhige Körbe nach Jans Regeln (Grill Kalender/ADHS, 20.10.2026): Heute, Diese Woche, Irgendwann.
      * Keine Uhrzeiten, keine Zahlen, kein „überfällig“: Liegengebliebenes steht still unter Heute mit „seit Fr.“,
      * eine Frist von morgen wandert schon heute nach Heute.
-     * Erst einzeilig; der übrige Platz geht der Reihe nach an offene Aufgaben, die zweizeilig ganz lesbar werden,
-     * solange alles auf die Seite passt. Antippen klappt eine Aufgabe auf, das Kästchen hakt ab.
+     * Offene Aufgaben immer zweizeilig: einzeilig blieb von „Weihnachtsfest planen: wer was macht …“ nur
+     * „Weihnachtsfest pla…“ übrig (27.11.). Lieber eine Seite mehr, Blättern geht ja. Erledigtes einzeilig.
+     * Antippen klappt eine Aufgabe auf, das Kästchen hakt ab.
      */
     private fun aufgabenSeite(alle: List<Eintrag>) {
         val liste = Daten.aufgaben(this, alle)
         if (liste.none { it.schluessel == offeneAufgabe }) offeneAufgabe = null
         rahmen(kopf("Aufgaben", zurueckPfeil = true)) { breite, hoehe ->
-            fun hoeheVon(v: View): Int {
-                v.measure(View.MeasureSpec.makeMeasureSpec(breite, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-                return v.measuredHeight
-            }
-            val zweizeilig = mutableSetOf<String>()
-            var gesamt = aufgabenZeilen(liste, zweizeilig).first.sumOf { hoeheVon(it) }
-            if (gesamt <= hoehe) for (a in liste) {
-                if (a.erledigt || a.schluessel == offeneAufgabe) continue
-                val mehr = hoeheVon(aufgabeZeile(a, rechtsText(a), false, 2)) - hoeheVon(aufgabeZeile(a, rechtsText(a), false, 1))
-                if (mehr > 0 && gesamt + mehr <= hoehe) {
-                    zweizeilig += a.schluessel
-                    gesamt += mehr
-                }
-            }
+            val zweizeilig = liste.filter { !it.erledigt }.map { it.schluessel }.toSet()
             val (zeilen, fokus) = aufgabenZeilen(liste, zweizeilig)
             liste(zeilen, "Nichts offen.", fokus)(breite, hoehe)
         }
@@ -956,7 +943,9 @@ class LiteActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         addView(LinearLayout(this@LiteActivity).apply {
             kacheln.forEachIndexed { i, k ->
-                addView(k, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                // WRAP_CONTENT: mit MATCH_PARENT schrumpfte eine Reihe mit nur einer Sache auf die Höhe des leeren
+                // Platzhalters (1 px), die Sache war unsichtbar (27.11.)
+                addView(k, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (i == 0) rightMargin = dp(6) else leftMargin = dp(6)
                 })
             }
@@ -977,9 +966,13 @@ class LiteActivity : Activity() {
         })
         addView(LinearLayout(this@LiteActivity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(s.sache, 19f, dick = !s.abgehakt).apply {
+            addView(text(s.sache, 18f, dick = !s.abgehakt).apply {
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
+                // „Valess-Schnitzel“ am Bindestrich trennen statt „Valess-Schnitz / el“
+                textLocales = android.os.LocaleList(Locale.GERMANY)
+                breakStrategy = Layout.BREAK_STRATEGY_HIGH_QUALITY
+                hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NORMAL
                 if (s.abgehakt) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             })
             if (s.details.isNotBlank() && !s.abgehakt) addView(text(s.details, 14f).apply {

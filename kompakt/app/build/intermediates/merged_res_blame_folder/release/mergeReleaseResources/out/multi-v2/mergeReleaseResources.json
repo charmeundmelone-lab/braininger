@@ -1,0 +1,26 @@
+{
+    "logs": [
+        {
+            "outputFile": "de.braininger.lite.app-release-4:/values_values.arsc.flat",
+            "map": [
+                {
+                    "source": "C:\\Users\\HUAWEI\\Desktop\\Claude Projekte\\Braininger\\braininger\\kompakt\\app\\src\\main\\res\\values\\strings.xml",
+                    "from": {
+                        "startLines": "2,4,3",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,172,108",
+                        "endColumns": "52,215,63",
+                        "endOffsets": "103,383,167"
+                    },
+                    "to": {
+                        "startLines": "2,3,4",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,108,324",
+                        "endColumns": "52,215,63",
+                        "endOffsets": "103,319,383"
+                    }
+                }
+            ]
+        }
+    ]
+}

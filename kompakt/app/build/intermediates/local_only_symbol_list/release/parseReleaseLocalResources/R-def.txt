@@ -1,0 +1,19 @@
+R_DEF: Internal format may change without notice
+local
+drawable aktualisieren
+drawable kasten
+drawable kasten_voll
+drawable pfeil_links
+drawable pfeil_oben
+drawable pfeil_rechts
+drawable pfeil_unten
+drawable plus
+drawable punkt
+drawable punkt_schwarz
+drawable quadrat
+drawable quadrat_weiss
+drawable symbol
+string app_name
+string tasten_beschreibung
+string tasten_name
+xml tasten_dienst
