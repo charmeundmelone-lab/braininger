@@ -29,10 +29,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Unsichtbare Zwischenseite: Mikrofon-Aufnahmen dürfen nur aus einer sichtbaren Seite starten -->
+        <!-- Unsichtbare Zwischenseite: Mikrofon-Aufnahmen dürfen nur aus einer sichtbaren Seite starten.
+             Von außen nur per adb erreichbar (WRITE_SECURE_SETTINGS), damit der Laptop eine gestoppte App wecken kann. -->
         <activity
             android:name=".StartActivity"
-            android:exported="false"
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity=""

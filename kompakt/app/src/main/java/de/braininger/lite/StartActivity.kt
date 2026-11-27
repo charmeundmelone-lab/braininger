@@ -12,6 +12,13 @@ class StartActivity : Activity() {
         const val EXTRA_WAS = "was"
         const val STARTEN = "starten"
         const val STOPPEN = "stoppen"
+        /**
+         * Nur vom Laptop per adb (Manifest verlangt WRITE_SECURE_SETTINGS): holt die App aus dem Zustand „gestoppt“.
+         * Am 27.11.2026 beendete Android die App wegen Speichermangel, danach stand sie auf stopped=true. In diesem
+         * Zustand kommen Broadcasts nicht an (auf MuditaOS K 2.0 auch nicht mit --include-stopped-packages), nur das
+         * Öffnen einer Seite weckt sie. Die Aufnahme von 08:32 lag deshalb zwei Stunden am Kompakt.
+         */
+        const val WECKEN = "wecken"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,6 +32,13 @@ class StartActivity : Activity() {
         when (intent.getStringExtra(EXTRA_WAS)) {
             STARTEN -> if (!AufnahmeDienst.laeuft) AufnahmeDienst.starten(this)
             STOPPEN -> AufnahmeDienst.stoppen(this)
+            WECKEN -> {
+                Lager.protokoll(this, "Vom Laptop geweckt")
+                AufnahmeDienst.bereitHalten(this)
+                AbgleichJob.planen(this)
+                val app = applicationContext
+                Thread { Abgleich.laufen(app) }.start()
+            }
         }
         finish()
     }

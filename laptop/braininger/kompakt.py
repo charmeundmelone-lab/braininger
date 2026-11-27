@@ -199,7 +199,26 @@ def kompakt_angesteckt() -> bool:
     return any(z.split()[:2] == [KOMPAKT, "device"] for z in r.stdout.splitlines())
 
 
+_weckversuch_gemeldet = False
+
+
+def app_gestoppt() -> bool:
+    """Android setzt eine App auf „gestoppt“, z. B. nach einem Abschuss wegen Speichermangel (27.11.2026). Dann kommt
+    kein Broadcast mehr an, auf MuditaOS K 2.0 auch nicht mit --include-stopped-packages."""
+    return "stopped=true" in adb("shell", "dumpsys", "package", PAKET).stdout
+
+
 def abgleich_anstossen() -> None:
+    global _weckversuch_gemeldet
+    if app_gestoppt():
+        # Unsichtbare Seite der App, nur per adb erlaubt (WRITE_SECURE_SETTINGS); hält den Dienst bereit und gleicht ab.
+        r = adb("shell", "am", "start", "-n", f"{PAKET}/.StartActivity", "--es", "was", "wecken")
+        if not _weckversuch_gemeldet:
+            ok = "Error" not in r.stdout + r.stderr
+            log.info("Kompakt: Braininger Lite war gestoppt, %s", "geweckt" if ok else f"Wecken ging nicht: {r.stderr.strip() or r.stdout.strip()}")
+            _weckversuch_gemeldet = True
+        return
+    _weckversuch_gemeldet = False
     adb("shell", "am", "broadcast", "-a", f"{PAKET}.ABGLEICHEN", "-n", f"{PAKET}/.EinrichtungEmpfaenger")
 
 
