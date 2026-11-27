@@ -941,7 +941,7 @@ class LiteActivity : Activity() {
             val kontext = listOfNotNull(if (mitLaeden) laden else null, gang).joinToString(" · ")
             val reihen = fliessen(imBlock.map(sache), breite)
             reihen.forEachIndexed { i, r ->
-                if (i == reihen.lastIndex) r.addView(punktlinie(), breit())
+                if (i == reihen.lastIndex) r.addView(punktlinie()) // eigene Höhe (4 dp); mit breit() nahm sie den ganzen Rest
                 if (kontext.isNotBlank()) zeilenKontext[r] = kontext
                 zeilen += r
             }
