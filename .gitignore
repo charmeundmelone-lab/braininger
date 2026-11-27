@@ -47,3 +47,9 @@ android/app/libs/
 # whisper.cpp (wird beim Bau geladen)
 android/app/whisper.cpp/
 android/app/.cxx/
+
+# Gradle-Bau (lokal)
+kompakt/.gradle/
+kompakt/build/
+kompakt/app/build/
+kompakt/local.properties

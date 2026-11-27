@@ -1,7 +1,0 @@
-de.braininger.lite.app-pngs-0 C:\Users\HUAWEI\Desktop\Claude Projekte\Braininger\braininger\kompakt\app\build\generated\res\pngs\release
-de.braininger.lite.app-resValues-1 C:\Users\HUAWEI\Desktop\Claude Projekte\Braininger\braininger\kompakt\app\build\generated\res\resValues\release
-de.braininger.lite.app-packageReleaseResources-2 C:\Users\HUAWEI\Desktop\Claude Projekte\Braininger\braininger\kompakt\app\build\intermediates\incremental\release\packageReleaseResources\merged.dir
-de.braininger.lite.app-packageReleaseResources-3 C:\Users\HUAWEI\Desktop\Claude Projekte\Braininger\braininger\kompakt\app\build\intermediates\incremental\release\packageReleaseResources\stripped.dir
-de.braininger.lite.app-release-4 C:\Users\HUAWEI\Desktop\Claude Projekte\Braininger\braininger\kompakt\app\build\intermediates\merged_res\release\mergeReleaseResources
-de.braininger.lite.app-main-5 C:\Users\HUAWEI\Desktop\Claude Projekte\Braininger\braininger\kompakt\app\src\main\res
-de.braininger.lite.app-release-6 C:\Users\HUAWEI\Desktop\Claude Projekte\Braininger\braininger\kompakt\app\src\release\res
