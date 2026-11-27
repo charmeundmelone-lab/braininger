@@ -926,20 +926,21 @@ class LiteActivity : Activity() {
             }
             if (gang != null) zeilen += ueberschrift(gang)
             val kontext = listOfNotNull(if (mitLaeden) laden else null, gang).joinToString(" · ")
-            imBlock.chunked(2).forEach { paar ->
-                zeilen += reihe(paar.map(kachel)).also { if (kontext.isNotBlank()) zeilenKontext[it] = kontext }
+            val paare = imBlock.chunked(2)
+            paare.forEachIndexed { i, paar ->
+                zeilen += reihe(paar.map(kachel), linie = i == paare.lastIndex).also { if (kontext.isNotBlank()) zeilenKontext[it] = kontext }
             }
         }
         val korb = sachen.filter { it.abgehakt }
         if (korb.isNotEmpty()) zeilen += korbKopf(leeren)
         korb.chunked(2).forEach { paar ->
-            zeilen += reihe(paar.map(kachel)).also { if (offen.isNotEmpty()) zeilenKontext[it] = "Im Korb" }
+            zeilen += reihe(paar.map(kachel), linie = false).also { if (offen.isNotEmpty()) zeilenKontext[it] = "Im Korb" }
         }
         return zeilen
     }
 
-    /** Zwei Kacheln nebeneinander (die zweite Hälfte bleibt leer, wenn es nur eine gibt), darunter die Punktlinie. */
-    private fun reihe(kacheln: List<View>): View = LinearLayout(this).apply {
+    /** Zwei Kacheln nebeneinander (die zweite Hälfte bleibt leer, wenn es nur eine gibt); Punktlinie nur unter dem letzten Paar eines Gangs. */
+    private fun reihe(kacheln: List<View>, linie: Boolean = true): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(LinearLayout(this@LiteActivity).apply {
             kacheln.forEachIndexed { i, k ->
@@ -951,7 +952,7 @@ class LiteActivity : Activity() {
             }
             if (kacheln.size == 1) addView(View(this@LiteActivity), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(6) })
         }, breit())
-        addView(punktlinie())
+        if (linie) addView(punktlinie())
     }
 
     /**
@@ -959,8 +960,8 @@ class LiteActivity : Activity() {
      * Die ganze Kachel ist die Tippfläche (eine Hand im Laden).
      */
     private fun kachel(s: Sache, umschalten: () -> Unit): View = LinearLayout(this).apply {
-        minimumHeight = dp(52)
-        setPadding(0, dp(9), 0, dp(9))
+        minimumHeight = dp(48)
+        setPadding(0, dp(7), 0, dp(7))
         addView(symbol(if (s.abgehakt) R.drawable.kasten_voll else R.drawable.kasten, 24).apply {
             (layoutParams as LinearLayout.LayoutParams).apply { rightMargin = dp(10); topMargin = dp(2) }
         })

@@ -15,7 +15,7 @@ foto() { sleep "${2:-2}"; a exec-out screencap -p > "$Z/$1.png"; echo "Foto $1";
 # Mitte eines Elements mit genau diesem Text (oder Textanfang) per uiautomator finden und antippen
 tippe() {
   a shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  local b; b=$(a shell cat /sdcard/ui.xml | tr '>' '\n' | grep -F "text=\"$1" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+')
+  local b; b=$(a shell cat /sdcard/ui.xml | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+')
   [ -n "$b" ] || { echo "nicht gefunden: $1"; return 1; }
   set -- $b; a shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 ))
 }
@@ -27,20 +27,19 @@ a shell dumpsys package de.braininger.lite | grep -m1 versionName
 a shell monkey -p de.braininger.lite -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 foto 01_start 3
 
-tippe "Aufgaben" && foto 02_aufgaben
-a shell input tap 430 760; foto 03_aufgaben_seite2   # Pfeil rechts unten
+# Fokus-Knopf: starten, fotografieren, gleich wieder beenden (vibriert einmal)
+tippe "25 Minuten dranbleiben" && foto 02_fokus_laeuft && tippe "Noch " && foto 03_fokus_aus
+tippe "Aufgaben" && foto 04_aufgaben
+# erste Aufgabe aufklappen, dann trotzdem weiterblättern (Fehler bis 0.1.31)
+a shell input tap 250 215; foto 05_aufgeklappt
+a shell input tap 430 760; foto 06_blaettern_trotz_aufgeklappt
 zurueck
-# Startseite: Text der nächsten Aufgabe öffnet sie aufgeklappt
-a shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-foto 04_start_wieder 1
-zurueck 2>/dev/null; a shell monkey -p de.braininger.lite -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 2
-
-tippe "Einkauf" && foto 05_einkauf
-a shell input tap 120 330; foto 06_einkauf_angetippt   # erste Kachel links
-tippe "Rückgängig: " && foto 07_einkauf_zurueck
-a shell input tap 430 760; foto 08_einkauf_seite2
+tippe "Einkauf" && foto 07_einkauf
+tippe "[^\"]* in den Korb" && foto 08_einkauf_angetippt   # erste offene Kachel
+tippe "Rückgängig: " && foto 09_einkauf_zurueck
+a shell input tap 430 760; foto 10_einkauf_seite2
 zurueck
-tippe "Tagebuch" && foto 09_tagebuch
+tippe "Tagebuch" && foto 11_tagebuch
 zurueck
 
 # vorherige App wieder nach vorn
