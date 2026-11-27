@@ -958,18 +958,18 @@ class LiteActivity : Activity() {
     /** Packt Views der Reihe nach in Zeilen, solange sie nebeneinander passen (gemessen, nicht geschätzt). */
     private fun fliessen(teile: List<View>, breite: Int, abstand: Int = dp(18)): List<LinearLayout> {
         val reihen = mutableListOf<LinearLayout>()
-        var belegt = Int.MAX_VALUE
+        var belegt = 0 // Breite der aktuellen Zeile (ohne Abstand vorn)
         for (t in teile) {
             t.measure(View.MeasureSpec.makeMeasureSpec(breite, View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             val w = minOf(t.measuredWidth, breite)
-            if (belegt + abstand + w > breite) {
+            if (reihen.isEmpty() || belegt + abstand + w > breite) { // (früher Int.MAX_VALUE + w: Überlauf, Absturz 0.1.37)
                 reihen += LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(LinearLayout(this@LiteActivity), breit()) }
-                belegt = -abstand
+                belegt = 0
             }
-            (reihen.last().getChildAt(0) as LinearLayout).addView(t,
-                LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (belegt > 0) leftMargin = abstand })
-            belegt += abstand + w
+            val zeile = reihen.last().getChildAt(0) as LinearLayout
+            zeile.addView(t, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (zeile.childCount > 0) leftMargin = abstand })
+            belegt += (if (zeile.childCount > 1) abstand else 0) + w
         }
         return reihen
     }
