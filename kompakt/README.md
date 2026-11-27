@@ -38,11 +38,15 @@ keine Google-Dienste). Zweig `kompakt-lite`, gebaut von `.github/workflows/kompa
   Gedanken führen“ und „Wieder als Nachtrag anhängen“ sind nur am Kompakt vermerkt (Einstellung `los:<id>`).
 - Einkauf: Supermarkt nach Gängen, andere Läden (dm, Bäcker) unter ihrem Namen. Der Laptop liefert Abteilungen als
   Kennung (`kuehlregal`); bis 8.11. landete deshalb alles unter „Sonstiges“.
-- Seit 27.11. nur noch eine Einkaufsansicht (vorher Liste + „Im Laden“): zwei Sachen pro Reihe als Kacheln, so
-  passen etwa doppelt so viele auf eine Seite. Antippen legt in den Korb (rutscht ans Ende, kurzes Vibrieren), unten
-  fest „Rückgängig: …“ und „Teilen“ (Text nach Laden und Gang über das Android-Teilen-Fenster, Jan wählt selbst,
-  nichts geht automatisch raus). Der Bildschirm bleibt auf dieser Seite an. Beim Hinzufügen steht der geratene Gang
-  über der Tastatur („Kommt zu Kühlregal“), weil die Gang-Knöpfe meist darunter verschwinden.
+- Seit 27.11. nur noch eine Einkaufsansicht (vorher Liste + „Im Laden“). Die Sachen fließen wie Wörter nebeneinander
+  (`fliessen`), 23 Sachen passen auf 2 Seiten statt 5 (Jan: Hin- und Herblättern war nervig). Antippen legt in den
+  Korb (kurzes Vibrieren), unten dann „Rückgängig: …“. Oben „Teilen“ (Android-Teilen-Fenster, Jan wählt selbst) und
+  Plus. Der Bildschirm bleibt auf dieser Seite an. Lange drücken auf eine Sache: „Gang ändern“, wird gelernt
+  (`Daten.gangLernen`, gilt auch vor dem Laptop-Gang).
+- Aufschreiben (Plus), Jan: „wirklich schnell, damit es Spaß macht“: Vorschläge „Oft gekauft“ aus allen Aufnahmen und
+  dem Verlauf (ein Tipp = drauf), beim Tippen nur Passendes („mi“ → Milch, Hafermilch). Mehrere auf einmal: „Milch,
+  Eier und Brot“ tippen oder mit dem Tastatur-Mikrofon diktieren. Gang: gelernt > Verlauf > Stichwort; ein Tipp auf
+  einen anderen Gang nimmt ihn und merkt ihn sich. Doppeltes wird nicht doppelt aufgeschrieben.
 - Reine Einkaufs-Ansagen („Einkauf: Bananen, …“, keine Aufgabe) stehen im Tagebuch als leise Zeile
   „23:29 Einkauf: Bananen, Vollkornbrot, Zahnpasta“ und machen aus einem Tag kein Kapitel. Der Laptop legt für
   solche Ansagen schon keine Notiz an.
