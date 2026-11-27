@@ -27,6 +27,9 @@ object Summer {
     /** Markierung gesetzt: ein kurzes Tippen. */
     fun markiert(c: Context) = muster(c, 70)
 
+    /** Fokus-Zeit geschafft: viermal mittel (anders als die Warnung). */
+    fun geschafft(c: Context) = muster(c, 250, 150, 250, 150, 250, 150, 250)
+
     /** Mikrofon stumm: dreimal lang. */
     fun warnung(c: Context) = muster(c, 500, 200, 500, 200, 500)
 }

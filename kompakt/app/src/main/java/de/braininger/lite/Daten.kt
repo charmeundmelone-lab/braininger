@@ -185,6 +185,9 @@ object Daten {
         }.apply()
     }
 
+    /** „Rückgängig“ auf der Startseite: die Aufgabe ist wieder offen. */
+    fun aufgabeOeffnen(c: Context, a: Aufgabe) = c.getSharedPreferences(PREFS, 0).edit().remove(a.schluessel).apply()
+
     /**
      * Häkchen hängen an der Sache selbst („e:<Aufnahme>:milch“), nicht an ihrer Stelle in der Liste: wertet der Laptop
      * eine Aufnahme neu aus, verrutscht sonst ein Häkchen zur Nachbarsache. Ältere Häkchen („e:<Aufnahme>:3“) gelten

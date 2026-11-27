@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:allowBackup="false"
@@ -70,6 +71,9 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Fokus-Zeit: Wecker am Ende von Fokus und Pause -->
+        <receiver android:name=".FokusEmpfaenger" android:exported="false" />
 
         <!-- Laptop-Adresse und Schlüssel kommen per adb. WRITE_SECURE_SETTINGS hat außer dem System nur die adb-Shell. -->
         <receiver

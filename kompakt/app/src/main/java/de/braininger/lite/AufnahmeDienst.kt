@@ -71,6 +71,8 @@ class AufnahmeDienst : Service() {
         fun beobachten(f: () -> Unit) = synchronized(beobachter) { beobachter += f }
         fun nichtMehr(f: () -> Unit) = synchronized(beobachter) { beobachter -= f }
         private fun melden() = synchronized(beobachter) { beobachter.toList() }.forEach { it() }
+        /** Andere Teile der App (Fokus-Wecker) lassen die sichtbare Seite neu zeichnen. */
+        fun anstossen() = melden()
 
         private fun senden(c: Context, aktion: String, taste: Boolean = false, zu: String? = null, zuTitel: String? = null) {
             try {

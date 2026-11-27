@@ -50,7 +50,7 @@ class LiteActivity : Activity() {
         const val TAGESKOPF = "tageskopf" // beginnt immer eine neue Seite
     }
 
-    private enum class Ansicht { START, AUFGABEN, EINKAUF, LADEN, HINZU, AUFNAHMEN, AUFNAHME, UEBERSICHT }
+    private enum class Ansicht { START, AUFGABEN, EINKAUF, HINZU, AUFNAHMEN, AUFNAHME, UEBERSICHT }
 
     private var ansicht = Ansicht.START
     private var seite = 0
@@ -60,8 +60,14 @@ class LiteActivity : Activity() {
     private var zurueckSeite = 0
     private var gewaehlt: String? = null
     private var offeneAufgabe: String? = null // aufgeklappte Aufgabe
+    // Nur direkt nach dem Aufklappen springt die Liste zur Seite der Aufgabe. Früher bei jedem Neuzeichnen: dann
+    // ließ sich mit einer aufgeklappten Aufgabe nicht mehr blättern (Jan, Gassi-Aufnahme 27.11.2026).
+    private var zurAufgabeSpringen = false
+    private var irgendwannOffen = false // Korb „Irgendwann“ ist zugeklappt, bis Jan ihn öffnet
     private val leereOffen = mutableSetOf<String>() // Tage, deren leere Aufnahmen aufgeklappt sind
-    private var ladenLetzte: Sache? = null // im Laden zuletzt in den Korb gelegt (für „Rückgängig“)
+    private var ladenLetzte: Sache? = null // zuletzt in den Korb gelegt (für „Rückgängig“)
+    private var startLetzte: Aufgabe? = null // auf der Startseite zuletzt abgehakt (für „Rückgängig“)
+    private val minutenTakt = Runnable { if (ansicht == Ansicht.START) zeichnen() }
     private var abgleichLaeuft = false
     private var lauterGehalten = false
     private val lauterHalten = Runnable {
@@ -119,6 +125,7 @@ class LiteActivity : Activity() {
     override fun onPause() {
         AufnahmeDienst.nichtMehr(neuZeichnen)
         wurzel.removeCallbacks(lauterHalten)
+        wurzel.removeCallbacks(minutenTakt)
         super.onPause()
     }
 
@@ -203,6 +210,7 @@ class LiteActivity : Activity() {
         ansicht = a
         gewaehlt = id
         seite = 0
+        startLetzte = null
         zeichnen()
     }
 
@@ -214,13 +222,12 @@ class LiteActivity : Activity() {
             tastaturWeg()
             ansicht = Ansicht.EINKAUF
             seite = 0
-        } else if (ansicht == Ansicht.LADEN) {
-            ansicht = Ansicht.EINKAUF
-            seite = 0
         } else {
             ansicht = Ansicht.START
             seite = 0
             offeneAufgabe = null
+            irgendwannOffen = false
+            ladenLetzte = null
         }
         zeichnen()
     }
@@ -415,7 +422,7 @@ class LiteActivity : Activity() {
             belegt += h
         }
         seitenZahl = seiten.size
-        if (fokus != null) seiten.indexOfFirst { fokus in it }.takeIf { it >= 0 }?.let { seite = it }
+        if (fokus != null && zurAufgabeSpringen) seiten.indexOfFirst { fokus in it }.takeIf { it >= 0 }?.let { seite = it }
         seite = seite.coerceIn(0, seitenZahl - 1)
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -432,15 +439,15 @@ class LiteActivity : Activity() {
     private fun zeichnen() {
         if (wurzel.height == 0) { wurzel.post { zeichnen() }; return }
         wurzel.removeAllViews()
-        // im Laden bleibt der Bildschirm an (E-Ink braucht dafür kaum Strom), sonst wie immer
-        if (ansicht == Ansicht.LADEN) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        wurzel.removeCallbacks(minutenTakt)
+        // beim Einkaufen bleibt der Bildschirm an (E-Ink braucht dafür kaum Strom), sonst wie immer
+        if (ansicht == Ansicht.EINKAUF) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val alle = Daten.eintraege(this)
         when (ansicht) {
             Ansicht.START -> start(alle)
             Ansicht.AUFGABEN -> aufgabenSeite(alle)
             Ansicht.EINKAUF -> einkaufSeite(alle)
-            Ansicht.LADEN -> ladenSeite(alle)
             Ansicht.HINZU -> hinzuSeite()
             Ansicht.AUFNAHMEN -> tagebuch(alle)
             Ansicht.UEBERSICHT -> uebersichtSeite(gewaehlt)
@@ -520,7 +527,7 @@ class LiteActivity : Activity() {
                 else AufnahmeDienst.starten(this@LiteActivity)
             }
         }
-        spalte.addView(knopf, breit(dp(108)).apply { setMargins(dp(16), dp(16), dp(16), 0) })
+        spalte.addView(knopf, breit(if (laeuft) dp(96) else dp(88)).apply { setMargins(dp(16), dp(14), dp(16), 0) })
 
         // Warnung (schwarz hinterlegt) oder, wenn alles gut ist, der Hinweis auf die Taste
         val eingeschraenkt = getSystemService(ActivityManager::class.java).isBackgroundRestricted
@@ -539,22 +546,16 @@ class LiteActivity : Activity() {
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 background = GradientDrawable().apply { cornerRadius = dpf(8f); setColor(Color.BLACK) }
             }, breit().apply { setMargins(dp(16), dp(10), dp(16), 0) })
-        } else {
-            spalte.addView(text(if (laeuft) "Lauter-Taste: kurz = markieren, halten = stoppen"
-                else "Oder: Lauter-Taste 1 Sekunde halten", 15f).apply {
+        } else if (laeuft) {
+            // seit 10.11. startet die Taste keine Aufnahme mehr, deshalb nur während einer Aufnahme ein Hinweis
+            spalte.addView(text("Lauter-Taste: kurz = markieren, halten = stoppen", 15f).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(16), dp(8), dp(16), 0)
             }, breit())
         }
 
-        // Drei große Einträge
-        val aufgaben = Daten.aufgaben(this, alle)
-        // ruhig, ohne Zahlen: was heute dran ist, sonst was diese Woche, sonst was irgendwann (Grill 20.10.)
-        val offen = aufgaben.filter { !it.erledigt }
-        val korbTitel = listOf("Heute", "Diese Woche", "Irgendwann")
-        val ersterKorb = offen.minOfOrNull { korb(it) }
-        val aufgabenText = if (ersterKorb == null) "Nichts offen" else
-            korbTitel[ersterKorb] + ": " + offen.filter { korb(it) == ersterKorb }.joinToString(" · ") { it.text }
+        val menue = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        menue.addView(jetztDran(alle, eng = warnung != null || laeuft))
         val sachen = Daten.einkauf(this, alle).filter { !it.abgehakt }
         val einkaufText = when (sachen.size) {
             0 -> "Liste ist leer"
@@ -568,13 +569,11 @@ class LiteActivity : Activity() {
             wartend > 0 -> "zuletzt ${tag(letzte, true)} · $wartend beim Laptop"
             else -> "zuletzt ${tag(letzte, true)}"
         }
-        val menue = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        menue.addView(menuePunkt("Aufgaben", aufgabenText) { oeffnen(Ansicht.AUFGABEN) })
         menue.addView(punktlinie())
         menue.addView(menuePunkt("Einkauf", einkaufText) { oeffnen(Ansicht.EINKAUF) })
         menue.addView(punktlinie())
         menue.addView(menuePunkt("Tagebuch", aufnahmenText) { oeffnen(Ansicht.AUFNAHMEN) })
-        spalte.addView(menue, breit().apply { setMargins(dp(16), dp(14), dp(16), 0) })
+        spalte.addView(menue, breit().apply { setMargins(dp(16), dp(6), dp(16), 0) })
 
         // Rest füllen, Laptop-Zeile ganz unten
         spalte.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
@@ -600,9 +599,123 @@ class LiteActivity : Activity() {
         return k.get(Calendar.HOUR_OF_DAY) != 0 || k.get(Calendar.MINUTE) != 0
     }
 
+    /**
+     * „Aufgaben“ auf der Startseite: statt einer abgeschnittenen Aufzählung genau eine Sache, die jetzt dran ist
+     * (die erste aus dem vordersten Korb), ganz lesbar, mit Kästchen und dem Knopf für 25 Minuten Fokus-Zeit.
+     * Läuft die Fokus-Zeit, steht ihre Sache hier, bis sie vorbei ist. Abhaken lässt sich gleich rückgängig machen.
+     */
+    private fun jetztDran(alle: List<Eintrag>, eng: Boolean): View {
+        val block = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, dp(12))
+        }
+        val offen = Daten.aufgaben(this, alle).filter { !it.erledigt }
+        val fokus = Fokus.stand(this)
+        val sache = fokus?.let { f -> offen.firstOrNull { it.text == f.was } } ?: if (fokus == null) offen.firstOrNull() else null
+
+        // Kopf wie die anderen Einträge: „Aufgaben ›“, öffnet die ganze Liste; rechts ggf. „Rückgängig“
+        block.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text("Aufgaben", 23f, dick = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            startLetzte?.let { a ->
+                addView(text("Rückgängig", 15f, dick = true).apply {
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    background = GradientDrawable().apply { cornerRadius = dpf(12f); setColor(Color.WHITE); setStroke(dp(2), Color.BLACK) }
+                    contentDescription = "„${a.text}“ wieder offen"
+                    setOnClickListener {
+                        Daten.aufgabeOeffnen(this@LiteActivity, a)
+                        startLetzte = null
+                        zeichnen()
+                    }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+            }
+            addView(symbol(R.drawable.pfeil_rechts, 28))
+            setOnClickListener { oeffnen(Ansicht.AUFGABEN) }
+        }, breit())
+
+        when {
+            sache != null -> {
+                val korbName = listOf("Heute", "Diese Woche", "Irgendwann")[korb(sache)]
+                val leise = listOfNotNull(korbName, rechtsText(sache)).joinToString(" · ")
+                block.addView(text(leise.uppercase(Locale.GERMANY), 13f, dick = true).apply {
+                    letterSpacing = 0.1f
+                    setPadding(dp(44), dp(8), 0, 0)
+                })
+                block.addView(LinearLayout(this).apply {
+                    addView(kaestchen(false) {
+                        Daten.aufgabeUmschalten(this@LiteActivity, sache)
+                        Summer.markiert(this@LiteActivity)
+                        startLetzte = sache
+                        if (fokus != null && fokus.phase == Fokus.Phase.FOKUS) Fokus.beenden(this@LiteActivity)
+                        zeichnen()
+                    }.apply { (getChildAt(0).layoutParams as FrameLayout.LayoutParams).topMargin = dp(6) },
+                        LinearLayout.LayoutParams(dp(44), dp(44)))
+                    addView(text(sache.text, 19f).apply {
+                        maxLines = if (eng) 1 else 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(0, dp(5), 0, 0)
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    // Text antippen öffnet die Liste mit dieser Aufgabe aufgeklappt
+                    setOnClickListener {
+                        offeneAufgabe = sache.schluessel
+                        zurAufgabeSpringen = true
+                        oeffnen(Ansicht.AUFGABEN)
+                    }
+                }, breit())
+            }
+            fokus != null -> block.addView(text(fokus.was.ifBlank { "Fokus-Zeit" }, 19f).apply {
+                maxLines = if (eng) 1 else 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(44), dp(8), 0, dp(2))
+            })
+            startLetzte != null -> block.addView(text("Geschafft. Für heute ist nichts mehr offen.", 17f).apply {
+                setPadding(0, dp(6), 0, 0)
+            })
+            else -> block.addView(text("Nichts offen.", 17f).apply { setPadding(0, dp(6), 0, 0) })
+        }
+        if (sache != null || fokus != null) block.addView(fokusKnopf(sache?.text ?: fokus?.was.orEmpty()),
+            breit(dp(48)).apply { setMargins(dp(44), dp(8), 0, 0) })
+        return block
+    }
+
+    /**
+     * Knopf für die Fokus-Zeit. Aus: „25 Minuten dranbleiben“ (umrandet). Läuft: schwarz, „Noch 18 Min · Beenden“.
+     * Pause: „Pause, noch 4 Min · Weiter“ startet die nächste Runde. Solange etwas läuft, zeichnet die Startseite
+     * jede Minute neu (E-Ink: nur die Zahl ändert sich).
+     */
+    private fun fokusKnopf(was: String): View {
+        val f = Fokus.stand(this)
+        val laeuft = f?.phase == Fokus.Phase.FOKUS
+        val beschriftung = when {
+            f == null -> "${Fokus.MINUTEN} Minuten dranbleiben"
+            laeuft -> "Noch ${f.minuten} Min · Beenden"
+            else -> "Pause, noch ${f.minuten} Min · Weiter"
+        }
+        if (f != null && ansicht == Ansicht.START) {
+            val bisMinute = (f.ende - System.currentTimeMillis()) % 60_000L
+            wurzel.postDelayed(minutenTakt, bisMinute.coerceAtLeast(1_000L) + 300L)
+        }
+        return text(beschriftung, 17f, dick = true, farbe = if (laeuft) Color.WHITE else Color.BLACK).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dpf(14f)
+                setColor(if (laeuft) Color.BLACK else Color.WHITE)
+                setStroke(dp(2), Color.BLACK)
+            }
+            setOnClickListener {
+                when {
+                    f == null -> Fokus.starten(this@LiteActivity, was)
+                    laeuft -> Fokus.beenden(this@LiteActivity)
+                    else -> Fokus.starten(this@LiteActivity, f.was)
+                }
+                zeichnen()
+            }
+        }
+    }
+
     private fun menuePunkt(titel: String, unter: String, aktion: () -> Unit): View = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(12), 0, dp(12))
+        setPadding(0, dp(11), 0, dp(11))
         addView(LinearLayout(this@LiteActivity).apply {
             orientation = LinearLayout.VERTICAL
             addView(text(titel, 23f, dick = true))
@@ -647,6 +760,7 @@ class LiteActivity : Activity() {
             val (zeilen, fokus) = aufgabenZeilen(liste, zweizeilig)
             liste(zeilen, "Nichts offen.", fokus)(breite, hoehe)
         }
+        zurAufgabeSpringen = false
     }
 
     /** 0 = Heute (auch Liegengebliebenes und Fristen von morgen), 1 = Diese Woche, 2 = Irgendwann. */
@@ -691,12 +805,20 @@ class LiteActivity : Activity() {
         val zeilen = mutableListOf<View>()
         var fokus: View? = null
         var letzteGruppe: String? = null
+        // „Irgendwann“ ist zugeklappt: nur die Überschrift und eine leise Zeile. So bleibt die Liste kurz und das,
+        // was jetzt dran ist, steht vorn. Ist dort eine Aufgabe aufgeklappt, bleibt der Korb offen.
+        val zu = !irgendwannOffen && liste.none { !it.erledigt && korb(it) == 2 && it.schluessel == offeneAufgabe }
         for (a in liste) {
-            val gruppe = if (a.erledigt) "Erledigt" else listOf("Heute", "Diese Woche", "Irgendwann")[korb(a)]
+            val gruppe = if (a.erledigt) "Heute geschafft" else listOf("Heute", "Diese Woche", "Irgendwann")[korb(a)]
             if (gruppe != letzteGruppe) {
                 zeilen += ueberschrift(gruppe)
                 letzteGruppe = gruppe
+                if (gruppe == "Irgendwann" && zu) zeilen += leiseZeile("Ansehen", einzug = dp(44)) {
+                    irgendwannOffen = true
+                    zeichnen()
+                }
             }
+            if (gruppe == "Irgendwann" && zu) continue
             val offen = a.schluessel == offeneAufgabe
             val z = aufgabeZeile(a, rechtsText(a), offen, if (a.schluessel in zweizeilig) 2 else 1)
             zeilenKontext[z] = gruppe
@@ -743,6 +865,7 @@ class LiteActivity : Activity() {
             })
             setOnClickListener {
                 offeneAufgabe = if (offen) null else a.schluessel
+                zurAufgabeSpringen = !offen
                 zeichnen()
             }
         }
@@ -770,6 +893,7 @@ class LiteActivity : Activity() {
                 addView(symbol(R.drawable.pfeil_rechts, 22))
                 setOnClickListener { oeffnen(Ansicht.AUFNAHME, a.quelle.id) }
             })
+            if (!a.erledigt) addView(fokusKnopf(a.text), breit(dp(48)).apply { topMargin = dp(10) })
         }
         zeile.background = GradientDrawable().apply { cornerRadius = dpf(10f); setColor(Color.WHITE); setStroke(dp(2), Color.BLACK) }
         zeile.setPadding(dp(10), 0, dp(10), 0)
@@ -795,35 +919,77 @@ class LiteActivity : Activity() {
      * es mehrere gibt), darin bei Supermärkten (auch Aldi, Rewe …) die Gänge in der festen Reihenfolge vom Eingang
      * zur Kasse (Grill Einkauf 2.11.), bei anderen Läden (dm, Bäcker) einfach die Sachen. Abgehaktes am Ende.
      */
-    private fun einkaufGliedern(sachen: List<Sache>, leeren: (() -> Unit)? = null, zeile: (Sache) -> View): List<View> {
+    private fun einkaufGliedern(sachen: List<Sache>, leeren: (() -> Unit)? = null, kachel: (Sache) -> View): List<View> {
         val zeilen = mutableListOf<View>()
         val offen = sachen.filter { !it.abgehakt }
         val laeden = offen.map { ladenName(it) }.distinct()
         val mitLaeden = laeden.size > 1 || laeden.singleOrNull()?.let { it != "Supermarkt" } == true
         val mitGaengen = offen.map { ladenName(it) to abteilungName(it) }.distinct().size > 1
-        var letzterLaden: String? = null
-        var letzterGang: String? = null
-        for (s in offen) {
+        // je Laden und Gang ein Block; darin zwei Sachen pro Reihe (Einkaufszettel statt langer Liste, Jan 27.11.)
+        val bloecke = offen.groupBy { s ->
             val laden = ladenName(s)
+            laden to (if (mitGaengen && hatGaenge(laden)) abteilungName(s) else null)
+        }
+        var letzterLaden: String? = null
+        for ((schluessel, imBlock) in bloecke) {
+            val (laden, gang) = schluessel
             if (mitLaeden && laden != letzterLaden) {
                 zeilen += ladenKopf(laden, erster = zeilen.isEmpty())
                 letzterLaden = laden
-                letzterGang = null
             }
-            val gang = if (mitGaengen && hatGaenge(laden)) abteilungName(s) else null
-            if (gang != null && gang != letzterGang) {
-                zeilen += ueberschrift(gang)
-                letzterGang = gang
+            if (gang != null) zeilen += ueberschrift(gang)
+            val kontext = listOfNotNull(if (mitLaeden) laden else null, gang).joinToString(" · ")
+            imBlock.chunked(2).forEach { paar ->
+                zeilen += reihe(paar.map(kachel)).also { if (kontext.isNotBlank()) zeilenKontext[it] = kontext }
             }
-            val z = zeile(s)
-            listOfNotNull(if (mitLaeden) laden else null, gang).joinToString(" · ").takeIf { it.isNotBlank() }
-                ?.let { zeilenKontext[z] = it }
-            zeilen += z
         }
         val korb = sachen.filter { it.abgehakt }
-        if (korb.isNotEmpty() && (offen.isNotEmpty() || leeren != null)) zeilen += korbKopf(leeren)
-        korb.forEach { s -> zeilen += zeile(s).also { if (offen.isNotEmpty()) zeilenKontext[it] = "Im Korb" } }
+        if (korb.isNotEmpty()) zeilen += korbKopf(leeren)
+        korb.chunked(2).forEach { paar ->
+            zeilen += reihe(paar.map(kachel)).also { if (offen.isNotEmpty()) zeilenKontext[it] = "Im Korb" }
+        }
         return zeilen
+    }
+
+    /** Zwei Kacheln nebeneinander (die zweite Hälfte bleibt leer, wenn es nur eine gibt), darunter die Punktlinie. */
+    private fun reihe(kacheln: List<View>): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(LinearLayout(this@LiteActivity).apply {
+            kacheln.forEachIndexed { i, k ->
+                addView(k, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (i == 0) rightMargin = dp(6) else leftMargin = dp(6)
+                })
+            }
+            if (kacheln.size == 1) addView(View(this@LiteActivity), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(6) })
+        }, breit())
+        addView(punktlinie())
+    }
+
+    /**
+     * Eine Sache als Kachel: Kästchen, Name fett (im Korb normal und durchgestrichen), darunter klein Menge/Details.
+     * Die ganze Kachel ist die Tippfläche (eine Hand im Laden).
+     */
+    private fun kachel(s: Sache, umschalten: () -> Unit): View = LinearLayout(this).apply {
+        minimumHeight = dp(52)
+        setPadding(0, dp(9), 0, dp(9))
+        addView(symbol(if (s.abgehakt) R.drawable.kasten_voll else R.drawable.kasten, 24).apply {
+            (layoutParams as LinearLayout.LayoutParams).apply { rightMargin = dp(10); topMargin = dp(2) }
+        })
+        addView(LinearLayout(this@LiteActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(s.sache, 19f, dick = !s.abgehakt).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                if (s.abgehakt) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            })
+            if (s.details.isNotBlank() && !s.abgehakt) addView(text(s.details, 14f).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, dp(3), 0, 0)
+            })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        contentDescription = if (s.abgehakt) "${s.sache}, im Korb. Antippen legt zurück" else "${s.sache} in den Korb"
+        setOnClickListener { umschalten() }
     }
 
     /**
@@ -854,81 +1020,54 @@ class LiteActivity : Activity() {
             LinearLayout.LayoutParams(dp(28), dp(3)).apply { topMargin = dp(6) })
     }
 
+    /**
+     * Einkauf in einer einzigen Ansicht (früher Liste + „Im Laden“, zwei Ansichten für dasselbe): zwei Sachen pro
+     * Reihe nach Laden und Gang, Antippen legt in den Korb (rutscht nach unten), unten „Rückgängig“ und „Teilen“.
+     * Der Bildschirm bleibt hier an, damit die Liste im Laden nicht ausgeht.
+     */
     private fun einkaufSeite(alle: List<Eintrag>) {
         val sachen = Daten.einkauf(this, alle)
         val zeilen = einkaufGliedern(sachen, leeren = {
             Daten.abgehakteWeg(this, sachen)
+            ladenLetzte = null
             seite = 0
             zeichnen()
         }) { s ->
-            hakenZeile(s.sache, s.details.ifBlank { null }, s.abgehakt) {
+            kachel(s) {
                 Daten.sacheUmschalten(this, s)
+                ladenLetzte = if (s.abgehakt) null else s
+                if (!s.abgehakt) Summer.markiert(this)
                 zeichnen()
             }
         }
         val offen = sachen.filter { !it.abgehakt }
         rahmen(kopf("Einkauf", zurueckPfeil = true, aktionSymbol = R.drawable.plus, aktionText = "Einkauf hinzufügen") { oeffnen(Ansicht.HINZU) },
-            unten = einkaufKnoepfe(offen), inhalt = liste(zeilen, "Die Liste ist leer."))
+            unten = einkaufUnten(offen), inhalt = liste(zeilen, "Alles da. Fehlt etwas? Oben auf Plus."))
     }
 
-    /** Unten fest: „Im Laden“ (schwarz) und „Teilen“ (umrandet), nur wenn etwas offen ist. */
-    private fun einkaufKnoepfe(offen: List<Sache>): View? {
-        if (offen.isEmpty()) return null
-        fun knopf(t: String, voll: Boolean, aktion: () -> Unit) = text(t, 18f, dick = true, farbe = if (voll) Color.WHITE else Color.BLACK).apply {
+    /** Unten fest: „Rückgängig: Tomaten“ nach dem letzten Antippen, rechts „Teilen“ (nur wenn etwas offen ist). */
+    private fun einkaufUnten(offen: List<Sache>): View? {
+        val letzte = ladenLetzte
+        if (offen.isEmpty() && letzte == null) return null
+        fun knopf(t: String, aktion: () -> Unit) = text(t, 17f, dick = true).apply {
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                cornerRadius = dpf(14f)
-                setColor(if (voll) Color.BLACK else Color.WHITE)
-                setStroke(dp(2), Color.BLACK)
-            }
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(12), 0, dp(12), 0)
+            background = GradientDrawable().apply { cornerRadius = dpf(14f); setColor(Color.WHITE); setStroke(dp(2), Color.BLACK) }
             setOnClickListener { aktion() }
         }
         return LinearLayout(this).apply {
             setPadding(dp(16), dp(8), dp(16), dp(10))
-            addView(knopf("Im Laden", true) { ladenLetzte = null; oeffnen(Ansicht.LADEN) },
-                LinearLayout.LayoutParams(0, dp(50), 1.4f))
-            addView(View(this@LiteActivity), LinearLayout.LayoutParams(dp(10), 1))
-            addView(knopf("Teilen", false) { teilen(offen) }, LinearLayout.LayoutParams(0, dp(50), 1f))
-        }
-    }
-
-    /**
-     * Im Laden: nur Offenes, groß, der Bildschirm bleibt an. Antippen legt die Sache still in den Korb (sie
-     * verschwindet aus dem Blick), unten steht „Rückgängig“ für die zuletzt getippte.
-     */
-    private fun ladenSeite(alle: List<Eintrag>) {
-        val offen = Daten.einkauf(this, alle).filter { !it.abgehakt }
-        val zeilen = einkaufGliedern(offen) { s ->
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(LinearLayout(this@LiteActivity).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(14), 0, dp(14))
-                    addView(symbol(R.drawable.kasten, 30).apply {
-                        (layoutParams as LinearLayout.LayoutParams).rightMargin = dp(16)
-                    })
-                    addView(LinearLayout(this@LiteActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        addView(text(s.sache, 23f, dick = true))
-                        if (s.details.isNotBlank()) addView(text(s.details, 16f).apply { setPadding(0, dp(3), 0, 0) })
-                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    setOnClickListener {
-                        Daten.sacheUmschalten(this@LiteActivity, s)
-                        ladenLetzte = s
-                        zeichnen()
-                    }
-                }, breit())
-                addView(punktlinie())
-            }
-        }
-        val rueck = ladenLetzte?.let { s ->
-            leiseZeile("Rückgängig: ${s.sache}", null, einzug = dp(16)) {
-                Daten.sacheOeffnen(this@LiteActivity, s)
+            if (letzte != null) addView(knopf("Rückgängig: ${letzte.sache}") {
+                Daten.sacheOeffnen(this@LiteActivity, letzte)
                 ladenLetzte = null
                 zeichnen()
-            }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+            else addView(View(this@LiteActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            if (offen.isNotEmpty()) addView(knopf("Teilen") { teilen(offen) },
+                LinearLayout.LayoutParams(dp(110), dp(48)).apply { leftMargin = dp(10) })
         }
-        rahmen(kopf("Im Laden", zurueckPfeil = true), unten = rueck, inhalt = liste(zeilen, "Alles im Korb."))
     }
 
     // ----- Plus: Einkauf von Hand dazuschreiben
@@ -1011,6 +1150,9 @@ class LiteActivity : Activity() {
             override fun afterTextChanged(s: android.text.Editable?) {
                 geraten = Daten.abteilungRaten(s?.toString().orEmpty())
                 markieren()
+                // die Gang-Knöpfe liegen oft unter der Tastatur: der geratene Gang steht deshalb auch hier oben
+                bestaetigung.text = if (s.isNullOrBlank()) zuletztHinzu?.let { "Auf der Liste: $it" } ?: " "
+                    else "Kommt zu ${Daten.ABTEILUNGEN[geraten]}. Häkchen unten rechts nimmt es."
             }
         })
         feld.setOnEditorActionListener { _, _, _ -> nehmen(geraten); true }
@@ -1051,31 +1193,6 @@ class LiteActivity : Activity() {
                 android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(android.content.Intent.EXTRA_TEXT, text), "Einkaufsliste teilen"))
         } catch (_: Exception) {}
-    }
-
-    /** Einkaufszeile: Kästchen, Sache, dahinter klein Menge/Details. Die ganze Zeile hakt ab (eine Hand im Laden). */
-    private fun hakenZeile(haupt: String, unter: String?, erledigt: Boolean, umschalten: () -> Unit): View {
-        val t = SpannableStringBuilder(haupt)
-        if (unter != null) {
-            val s = t.length
-            t.append("   ").append(unter)
-            t.setSpan(AbsoluteSizeSpan(sp(15f).toInt()), s, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        val zeile = LinearLayout(this).apply {
-            addView(kaestchen(erledigt, umschalten), LinearLayout.LayoutParams(dp(44), dp(48)))
-            addView(text(t, 19f).apply {
-                setPadding(0, dp(11), 0, dp(11))
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                if (erledigt) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            setOnClickListener { umschalten() }
-        }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(zeile, breit())
-            addView(punktlinie())
-        }
     }
 
     // ----- Tagebuch: die Aufnahmen als Buch nach Tagen
