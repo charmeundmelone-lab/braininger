@@ -38,6 +38,14 @@ tippe "Einkauf" && foto 07_einkauf
 tippe "[^\"]* in den Korb" && foto 08_einkauf_angetippt   # erste offene Kachel
 tippe "Rückgängig: " && foto 09_einkauf_zurueck
 a shell input tap 430 760; foto 10_einkauf_seite2
+# Gang ändern: lange auf die erste Sache drücken, ansehen, ohne Wahl zurück
+mitte() { a shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; a shell cat /sdcard/ui.xml | tr '>' '\n' | grep -E "content-desc=\"$1" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' '; }
+set -- $(mitte "[^\"]* in den Korb"); if [ $# -eq 4 ]; then X=$(( ($1+$3)/2 )); Y=$(( ($2+$4)/2 )); a shell input swipe $X $Y $X $Y 900; foto 12_gang_aendern; zurueck; fi
+# Aufschreiben: Vorschläge leer und mit „mi“ getippt, nichts wird hinzugefügt
+tippe "Einkauf aufschreiben" && foto 13_aufschreiben 3
+a shell input text mi; foto 14_aufschreiben_mi
+a shell input keyevent 67; a shell input keyevent 67; sleep 0.5
+zurueck; zurueck
 zurueck
 tippe "Tagebuch" && foto 11_tagebuch
 zurueck

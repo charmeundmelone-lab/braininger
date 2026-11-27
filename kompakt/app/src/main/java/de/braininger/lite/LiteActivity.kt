@@ -50,7 +50,7 @@ class LiteActivity : Activity() {
         const val TAGESKOPF = "tageskopf" // beginnt immer eine neue Seite
     }
 
-    private enum class Ansicht { START, AUFGABEN, EINKAUF, HINZU, AUFNAHMEN, AUFNAHME, UEBERSICHT }
+    private enum class Ansicht { START, AUFGABEN, EINKAUF, HINZU, GANG, AUFNAHMEN, AUFNAHME, UEBERSICHT }
 
     private var ansicht = Ansicht.START
     private var seite = 0
@@ -211,6 +211,7 @@ class LiteActivity : Activity() {
         gewaehlt = id
         seite = 0
         startLetzte = null
+        if (a == Ansicht.HINZU) geradeDrauf.clear()
         zeichnen()
     }
 
@@ -222,6 +223,9 @@ class LiteActivity : Activity() {
             tastaturWeg()
             ansicht = Ansicht.EINKAUF
             seite = 0
+        } else if (ansicht == Ansicht.GANG) {
+            ansicht = Ansicht.EINKAUF
+            seite = gangSeite
         } else {
             ansicht = Ansicht.START
             seite = 0
@@ -279,7 +283,7 @@ class LiteActivity : Activity() {
 
     /** Kopfzeile: links Zurück-Pfeil (außer Start), Titel, rechts ein kleiner Zusatz. Darunter die dicke Linie. */
     private fun kopf(
-        titel: String, rechts: String? = null, zurueckPfeil: Boolean = false,
+        titel: String, rechts: String? = null, rechtsAktion: (() -> Unit)? = null, zurueckPfeil: Boolean = false,
         aktionSymbol: Int? = null, aktionText: String = "", aktion: (() -> Unit)? = null,
     ): View {
         val zeile = LinearLayout(this).apply {
@@ -299,7 +303,14 @@ class LiteActivity : Activity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (rechts != null) zeile.addView(text(rechts, 16f))
+        if (rechts != null) zeile.addView(text(rechts, if (rechtsAktion != null) 17f else 16f, dick = rechtsAktion != null).apply {
+            if (rechtsAktion != null) {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), 0, dp(6), 0)
+                minHeight = dp(60)
+                setOnClickListener { rechtsAktion() }
+            }
+        })
         if (aktionSymbol != null && aktion != null) zeile.addView(symbol(aktionSymbol, 30).apply {
             layoutParams = LinearLayout.LayoutParams(dp(52), dp(60))
             scaleType = ImageView.ScaleType.CENTER
@@ -449,6 +460,7 @@ class LiteActivity : Activity() {
             Ansicht.AUFGABEN -> aufgabenSeite(alle)
             Ansicht.EINKAUF -> einkaufSeite(alle)
             Ansicht.HINZU -> hinzuSeite()
+            Ansicht.GANG -> gangSeite(gewaehlt)
             Ansicht.AUFNAHMEN -> tagebuch(alle)
             Ansicht.UEBERSICHT -> uebersichtSeite(gewaehlt)
             Ansicht.AUFNAHME -> {
@@ -905,14 +917,15 @@ class LiteActivity : Activity() {
      * Gliedert die Liste wie einen Weg durch die Läden: der Laden als Überschrift (nur wenn einer genannt ist oder
      * es mehrere gibt), darin bei Supermärkten (auch Aldi, Rewe …) die Gänge in der festen Reihenfolge vom Eingang
      * zur Kasse (Grill Einkauf 2.11.), bei anderen Läden (dm, Bäcker) einfach die Sachen. Abgehaktes am Ende.
+     * Die Sachen fließen wie Wörter nebeneinander (so viele, wie in die Zeile passen): „Tomaten Chilis Gurken“ steht in
+     * einer Zeile statt in drei. Weniger Seiten, weniger Blättern (Jan, 27.11.).
      */
-    private fun einkaufGliedern(sachen: List<Sache>, leeren: (() -> Unit)? = null, kachel: (Sache) -> View): List<View> {
+    private fun einkaufGliedern(sachen: List<Sache>, breite: Int, leeren: (() -> Unit)?, sache: (Sache) -> View): List<View> {
         val zeilen = mutableListOf<View>()
         val offen = sachen.filter { !it.abgehakt }
         val laeden = offen.map { ladenName(it) }.distinct()
         val mitLaeden = laeden.size > 1 || laeden.singleOrNull()?.let { it != "Supermarkt" } == true
         val mitGaengen = offen.map { ladenName(it) to abteilungName(it) }.distinct().size > 1
-        // je Laden und Gang ein Block; darin zwei Sachen pro Reihe (Einkaufszettel statt langer Liste, Jan 27.11.)
         val bloecke = offen.groupBy { s ->
             val laden = ladenName(s)
             laden to (if (mitGaengen && hatGaenge(laden)) abteilungName(s) else null)
@@ -926,65 +939,69 @@ class LiteActivity : Activity() {
             }
             if (gang != null) zeilen += ueberschrift(gang)
             val kontext = listOfNotNull(if (mitLaeden) laden else null, gang).joinToString(" · ")
-            val paare = imBlock.chunked(2)
-            paare.forEachIndexed { i, paar ->
-                zeilen += reihe(paar.map(kachel), linie = i == paare.lastIndex).also { if (kontext.isNotBlank()) zeilenKontext[it] = kontext }
+            val reihen = fliessen(imBlock.map(sache), breite)
+            reihen.forEachIndexed { i, r ->
+                if (i == reihen.lastIndex) r.addView(punktlinie(), breit())
+                if (kontext.isNotBlank()) zeilenKontext[r] = kontext
+                zeilen += r
             }
         }
         val korb = sachen.filter { it.abgehakt }
         if (korb.isNotEmpty()) zeilen += korbKopf(leeren)
-        korb.chunked(2).forEach { paar ->
-            zeilen += reihe(paar.map(kachel), linie = false).also { if (offen.isNotEmpty()) zeilenKontext[it] = "Im Korb" }
+        fliessen(korb.map(sache), breite).forEach { r ->
+            if (offen.isNotEmpty()) zeilenKontext[r] = "Im Korb"
+            zeilen += r
         }
         return zeilen
     }
 
-    /** Zwei Kacheln nebeneinander (die zweite Hälfte bleibt leer, wenn es nur eine gibt); Punktlinie nur unter dem letzten Paar eines Gangs. */
-    private fun reihe(kacheln: List<View>, linie: Boolean = true): View = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(LinearLayout(this@LiteActivity).apply {
-            kacheln.forEachIndexed { i, k ->
-                // WRAP_CONTENT: mit MATCH_PARENT schrumpfte eine Reihe mit nur einer Sache auf die Höhe des leeren
-                // Platzhalters (1 px), die Sache war unsichtbar (27.11.)
-                addView(k, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (i == 0) rightMargin = dp(6) else leftMargin = dp(6)
-                })
+    /** Packt Views der Reihe nach in Zeilen, solange sie nebeneinander passen (gemessen, nicht geschätzt). */
+    private fun fliessen(teile: List<View>, breite: Int, abstand: Int = dp(18)): List<LinearLayout> {
+        val reihen = mutableListOf<LinearLayout>()
+        var belegt = Int.MAX_VALUE
+        for (t in teile) {
+            t.measure(View.MeasureSpec.makeMeasureSpec(breite, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            val w = minOf(t.measuredWidth, breite)
+            if (belegt + abstand + w > breite) {
+                reihen += LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(LinearLayout(this@LiteActivity), breit()) }
+                belegt = -abstand
             }
-            if (kacheln.size == 1) addView(View(this@LiteActivity), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(6) })
-        }, breit())
-        if (linie) addView(punktlinie())
+            (reihen.last().getChildAt(0) as LinearLayout).addView(t,
+                LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (belegt > 0) leftMargin = abstand })
+            belegt += abstand + w
+        }
+        return reihen
     }
 
     /**
-     * Eine Sache als Kachel: Kästchen, Name fett (im Korb normal und durchgestrichen), darunter klein Menge/Details.
-     * Die ganze Kachel ist die Tippfläche (eine Hand im Laden).
+     * Eine Sache in der Liste: Kästchen und Name (fett; im Korb normal und durchgestrichen), Menge klein dahinter.
+     * Antippen legt in den Korb. Lange drücken: Gang ändern (für den seltenen Fall, dass er falsch ist).
      */
-    private fun kachel(s: Sache, umschalten: () -> Unit): View = LinearLayout(this).apply {
-        minimumHeight = dp(48)
-        setPadding(0, dp(7), 0, dp(7))
-        addView(symbol(if (s.abgehakt) R.drawable.kasten_voll else R.drawable.kasten, 24).apply {
-            (layoutParams as LinearLayout.LayoutParams).apply { rightMargin = dp(10); topMargin = dp(2) }
-        })
-        addView(LinearLayout(this@LiteActivity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text(s.sache, 18f, dick = !s.abgehakt).apply {
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                // „Valess-Schnitzel“ am Bindestrich trennen statt „Valess-Schnitz / el“
-                textLocales = android.os.LocaleList(Locale.GERMANY)
-                breakStrategy = Layout.BREAK_STRATEGY_HIGH_QUALITY
-                hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NORMAL
-                if (s.abgehakt) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+    private fun sacheView(s: Sache, breite: Int, umschalten: () -> Unit, gangAendern: (() -> Unit)?): View =
+        LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(46)
+            addView(symbol(if (s.abgehakt) R.drawable.kasten_voll else R.drawable.kasten, 22).apply {
+                (layoutParams as LinearLayout.LayoutParams).rightMargin = dp(8)
             })
-            if (s.details.isNotBlank() && !s.abgehakt) addView(text(s.details, 14f).apply {
+            val t = SpannableStringBuilder(s.sache)
+            if (s.details.isNotBlank() && !s.abgehakt) {
+                val a = t.length
+                t.append(" ").append(s.details)
+                t.setSpan(AbsoluteSizeSpan(sp(14f).toInt()), a, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                t.setSpan(TypefaceSpan(normal), a, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            addView(text(t, 18f, dick = !s.abgehakt).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(0, dp(3), 0, 0)
+                maxWidth = breite - dp(30)
+                if (s.abgehakt) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             })
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        contentDescription = if (s.abgehakt) "${s.sache}, im Korb. Antippen legt zurück" else "${s.sache} in den Korb"
-        setOnClickListener { umschalten() }
-    }
+            contentDescription = if (s.abgehakt) "${s.sache}, im Korb. Antippen legt zurück" else "${s.sache} in den Korb"
+            setOnClickListener { umschalten() }
+            if (gangAendern != null) setOnLongClickListener { gangAendern(); true }
+        }
 
     /**
      * „IM KORB“ und rechts daneben, wo es hingehört, ein kleines umrandetes „Leeren“. So kann der Knopf nie allein auf
@@ -1007,7 +1024,7 @@ class LiteActivity : Activity() {
     /** Laden als Überschrift: Name fett, darunter der kurze Strich wie im Tagebuch. */
     private fun ladenKopf(laden: String, erster: Boolean): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, if (erster) dp(2) else dp(20), 0, dp(2))
+        setPadding(0, if (erster) dp(2) else dp(16), 0, dp(2))
         tag = UEBERSCHRIFT
         addView(text(laden, 21f, dick = true))
         addView(View(this@LiteActivity).apply { setBackgroundColor(Color.BLACK) },
@@ -1015,58 +1032,99 @@ class LiteActivity : Activity() {
     }
 
     /**
-     * Einkauf in einer einzigen Ansicht (früher Liste + „Im Laden“, zwei Ansichten für dasselbe): zwei Sachen pro
-     * Reihe nach Laden und Gang, Antippen legt in den Korb (rutscht nach unten), unten „Rückgängig“ und „Teilen“.
-     * Der Bildschirm bleibt hier an, damit die Liste im Laden nicht ausgeht.
+     * Einkauf in einer einzigen Ansicht: Sachen nebeneinander nach Laden und Gang, Antippen legt in den Korb
+     * (rutscht nach unten). Oben „Teilen“ und Plus, unten nur nach dem Antippen „Rückgängig“. Der Bildschirm bleibt an.
      */
     private fun einkaufSeite(alle: List<Eintrag>) {
         val sachen = Daten.einkauf(this, alle)
-        val zeilen = einkaufGliedern(sachen, leeren = {
+        val breite = wurzel.width - dp(32)
+        val zeilen = einkaufGliedern(sachen, breite, leeren = {
             Daten.abgehakteWeg(this, sachen)
             ladenLetzte = null
             seite = 0
             zeichnen()
         }) { s ->
-            kachel(s) {
+            sacheView(s, breite, umschalten = {
                 Daten.sacheUmschalten(this, s)
                 ladenLetzte = if (s.abgehakt) null else s
                 if (!s.abgehakt) Summer.markiert(this)
                 zeichnen()
-            }
+            }, gangAendern = if (hatGaenge(ladenName(s)) && !s.abgehakt) ({
+                gangSeite = seite
+                oeffnen(Ansicht.GANG, s.sache)
+            }) else null)
         }
         val offen = sachen.filter { !it.abgehakt }
-        rahmen(kopf("Einkauf", zurueckPfeil = true, aktionSymbol = R.drawable.plus, aktionText = "Einkauf hinzufügen") { oeffnen(Ansicht.HINZU) },
-            unten = einkaufUnten(offen), inhalt = liste(zeilen, "Alles da. Fehlt etwas? Oben auf Plus."))
-    }
-
-    /** Unten fest: „Rückgängig: Tomaten“ nach dem letzten Antippen, rechts „Teilen“ (nur wenn etwas offen ist). */
-    private fun einkaufUnten(offen: List<Sache>): View? {
         val letzte = ladenLetzte
-        if (offen.isEmpty() && letzte == null) return null
-        fun knopf(t: String, aktion: () -> Unit) = text(t, 17f, dick = true).apply {
-            gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(12), 0, dp(12), 0)
-            background = GradientDrawable().apply { cornerRadius = dpf(14f); setColor(Color.WHITE); setStroke(dp(2), Color.BLACK) }
-            setOnClickListener { aktion() }
+        val unten = letzte?.let { s ->
+            FrameLayout(this).apply {
+                setPadding(dp(16), dp(8), dp(16), dp(10))
+                addView(text("Rückgängig: ${s.sache}", 17f, dick = true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    background = GradientDrawable().apply { cornerRadius = dpf(14f); setColor(Color.WHITE); setStroke(dp(2), Color.BLACK) }
+                    setOnClickListener {
+                        Daten.sacheOeffnen(this@LiteActivity, s)
+                        ladenLetzte = null
+                        zeichnen()
+                    }
+                }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+            }
         }
-        return LinearLayout(this).apply {
-            setPadding(dp(16), dp(8), dp(16), dp(10))
-            if (letzte != null) addView(knopf("Rückgängig: ${letzte.sache}") {
-                Daten.sacheOeffnen(this@LiteActivity, letzte)
-                ladenLetzte = null
-                zeichnen()
-            }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            else addView(View(this@LiteActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            if (offen.isNotEmpty()) addView(knopf("Teilen") { teilen(offen) },
-                LinearLayout.LayoutParams(dp(110), dp(48)).apply { leftMargin = dp(10) })
-        }
+        rahmen(kopf("Einkauf", rechts = if (offen.isNotEmpty()) "Teilen" else null, rechtsAktion = { teilen(offen) },
+            zurueckPfeil = true, aktionSymbol = R.drawable.plus, aktionText = "Einkauf aufschreiben") { oeffnen(Ansicht.HINZU) },
+            unten = unten, inhalt = liste(zeilen, "Alles da. Fehlt etwas? Oben auf Plus."))
     }
 
-    // ----- Plus: Einkauf von Hand dazuschreiben
+    // ----- Gang ändern (lange auf eine Sache drücken): wird gelernt und gilt künftig immer
 
-    private var zuletztHinzu: String? = null // „Auf der Liste: Milch · Kühlregal“ als ruhige Bestätigung
+    private var gangSeite = 0
+
+    private val GANG_KURZ = listOf("Obst & Gemüse", "Brot", "Kühlregal", "Fleisch & Fisch", "Vorrat", "Süßes",
+        "Getränke", "Tiefkühl", "Drogerie", "Sonstiges")
+
+    /** Zehn Gang-Knöpfe in zwei Spalten; der aktuelle ist schwarz. */
+    private fun gangRaster(aktuell: Int?, hoehe: Int, waehlen: (Int) -> Unit): Pair<View, List<TextView>> {
+        val knoepfe = mutableListOf<TextView>()
+        val raster = android.widget.GridLayout(this).apply { columnCount = 2 }
+        GANG_KURZ.forEachIndexed { i, name ->
+            val an = i == aktuell
+            val k = text(name, 16f, dick = true, farbe = if (an) Color.WHITE else Color.BLACK).apply {
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply { cornerRadius = dpf(10f); setColor(if (an) Color.BLACK else Color.WHITE); setStroke(dp(2), Color.BLACK) }
+                setOnClickListener { waehlen(i) }
+            }
+            knoepfe += k
+            raster.addView(k, android.widget.GridLayout.LayoutParams(
+                android.widget.GridLayout.spec(i / 2, 1f), android.widget.GridLayout.spec(i % 2, 1f)
+            ).apply { width = 0; height = hoehe; setMargins(dp(3), dp(4), dp(3), dp(4)) })
+        }
+        return raster to knoepfe
+    }
+
+    private fun gangSeite(name: String?) {
+        if (name == null) { zurueck(); return }
+        val jetzt = Daten.einkauf(this, Daten.eintraege(this)).firstOrNull { it.sache == name }?.abteilung
+        val spalte = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        spalte.addView(kopf("Gang ändern", zurueckPfeil = true))
+        spalte.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), 0)
+            addView(text("Wo steht „$name“?", 21f, dick = true))
+            addView(text("Merkt sich Braininger für immer.", 15f).apply { setPadding(0, dp(6), 0, dp(12)) })
+            addView(gangRaster(jetzt, dp(52)) { i ->
+                Daten.gangLernen(this@LiteActivity, name, i)
+                Summer.markiert(this@LiteActivity)
+                zurueck()
+            }.first, breit())
+        })
+        wurzel.addView(spalte)
+    }
+
+    // ----- Aufschreiben (Plus): so schnell wie möglich
+
+    private val geradeDrauf = mutableListOf<String>() // in dieser Runde aufgeschrieben, für die Bestätigung
 
     private fun tastaturWeg() {
         currentFocus?.let { getSystemService(android.view.inputmethod.InputMethodManager::class.java)
@@ -1074,16 +1132,21 @@ class LiteActivity : Activity() {
     }
 
     /**
-     * Eine schlichte Seite: oben das Feld („Was fehlt?“), darunter die Gänge zum Antippen. Den passenden Gang rät
-     * die App schon beim Tippen (schwarz hinterlegt); „Fertig“ auf der Tastatur nimmt ihn, ein Tipp auf einen anderen
-     * Gang nimmt jenen. Danach ist das Feld leer für die nächste Sache.
+     * Aufschreiben in einem Rutsch (Jan, 27.11.: „wirklich schnell, damit es Spaß macht“):
+     * - Vorschläge zum Antippen: was Jan oft kauft, ein Tipp und es steht drauf. Beim Tippen nur Passendes
+     *   („Mi“ → Milch, Mineralwasser), also meist zwei Buchstaben und ein Tipp.
+     * - Mehrere auf einmal: „Milch, Eier und Brot“ tippen oder mit dem Tastatur-Mikrofon diktieren, Häkchen nimmt alle.
+     * - Gang kommt von selbst (gelernt, aus dem Verlauf, sonst geraten) und steht über der Tastatur; ein Tipp auf einen
+     *   anderen Gang nimmt jenen und merkt ihn sich.
      */
     private fun hinzuSeite() {
+        val alle = Daten.eintraege(this)
+        fun offen() = Daten.einkauf(this, alle).filter { !it.abgehakt }
         val spalte = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        spalte.addView(kopf("Hinzufügen", zurueckPfeil = true))
+        spalte.addView(kopf("Aufschreiben", zurueckPfeil = true))
         val inhalt = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(8))
+            setPadding(dp(16), dp(10), dp(16), dp(8))
         }
         val feld = android.widget.EditText(this).apply {
             textSize = 24f
@@ -1095,62 +1158,108 @@ class LiteActivity : Activity() {
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             background = null
-            setPadding(0, dp(6), 0, dp(6))
+            setPadding(0, dp(4), 0, dp(4))
         }
         inhalt.addView(feld, breit())
         inhalt.addView(View(this).apply { setBackgroundColor(Color.BLACK) }, breit(dp(3)))
+        val zeile = text(" ", 15f).apply {
+            setPadding(0, dp(7), 0, dp(2))
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        inhalt.addView(zeile, breit())
+        val vorschlagKopf = ueberschrift("Oft gekauft")
+        inhalt.addView(vorschlagKopf, breit())
+        val vorschlagFeld = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        inhalt.addView(vorschlagFeld, breit())
 
-        val bestaetigung = text(zuletztHinzu?.let { "Auf der Liste: $it" } ?: " ", 15f).apply { setPadding(0, dp(8), 0, 0) }
-        inhalt.addView(bestaetigung, breit())
-        inhalt.addView(ueberschrift("Wohin"), breit())
-
-        val kurz = listOf("Obst & Gemüse", "Brot", "Kühlregal", "Fleisch & Fisch", "Vorrat", "Süßes",
-            "Getränke", "Tiefkühl", "Drogerie", "Sonstiges")
-        val knoepfe = mutableListOf<TextView>()
         var geraten = Daten.ABTEILUNGEN.size - 1
-        fun markieren() {
+        lateinit var knoepfe: List<TextView>
+        lateinit var neuZeigen: () -> Unit
+
+        fun bestaetigen(t: String) {
+            zeile.text = t
+            Summer.markiert(this)
+        }
+        fun drauf(namen: List<String>, gewaehlt: Int?) {
+            val neu = mutableListOf<String>()
+            val schonDa = mutableListOf<String>()
+            for (n in namen) {
+                val abt = gewaehlt ?: Daten.gangFuer(this, n)
+                if (gewaehlt != null) Daten.gangLernen(this, n, gewaehlt)
+                if (Daten.hinzufuegen(this, n, abt, offen())) neu += n else schonDa += n
+            }
+            geradeDrauf.addAll(0, neu)
+            feld.setText("") // löst neuZeigen aus; die Meldung kommt danach, damit sie stehen bleibt
+            bestaetigen(when {
+                neu.isEmpty() && gewaehlt != null -> "${schonDa.joinToString(", ")} steht jetzt bei ${Daten.ABTEILUNGEN[gewaehlt]}."
+                neu.isEmpty() -> "Steht schon drauf: ${schonDa.joinToString(", ")}"
+                else -> "Drauf: " + geradeDrauf.take(6).joinToString(", ")
+            })
+        }
+        val breite = wurzel.width - dp(32)
+        neuZeigen = {
+            val eingabe = feld.text.toString()
+            val teile = Daten.zerlegen(eingabe)
+            val letztes = if (eingabe.trimEnd().endsWith(",")) "" else teile.lastOrNull().orEmpty()
+            geraten = if (teile.size == 1) Daten.gangFuer(this, teile[0]) else Daten.ABTEILUNGEN.size - 1
             knoepfe.forEachIndexed { i, k ->
-                val an = i == geraten && feld.text.isNotBlank()
+                val an = i == geraten && teile.size == 1
                 k.setTextColor(if (an) Color.WHITE else Color.BLACK)
                 (k.background as GradientDrawable).setColor(if (an) Color.BLACK else Color.WHITE)
             }
-        }
-        fun nehmen(abt: Int) {
-            val name = feld.text.toString().trim()
-            if (name.isEmpty()) return
-            Daten.hinzufuegen(this, name, abt)
-            zuletztHinzu = "$name · ${Daten.ABTEILUNGEN[abt]}"
-            bestaetigung.text = "Auf der Liste: $zuletztHinzu"
-            feld.setText("")
-            markieren()
-        }
-        val raster = android.widget.GridLayout(this).apply { columnCount = 2 }
-        kurz.forEachIndexed { i, name ->
-            val k = text(name, 16f, dick = true).apply {
-                gravity = Gravity.CENTER
-                background = GradientDrawable().apply { cornerRadius = dpf(10f); setColor(Color.WHITE); setStroke(dp(2), Color.BLACK) }
-                setOnClickListener { nehmen(i) }
+            if (teile.size == 1) zeile.text = "Kommt zu ${Daten.ABTEILUNGEN[geraten]} · Häkchen nimmt es"
+            else if (teile.size > 1) zeile.text = "${teile.size} Sachen · Häkchen nimmt alle"
+            vorschlagKopf.text = (if (letztes.isBlank()) "Oft gekauft" else "Passt dazu").uppercase(Locale.GERMANY)
+            vorschlagFeld.removeAllViews()
+            val liste = Daten.vorschlaege(this, alle, offen(), letztes, if (letztes.isBlank()) 14 else 8)
+            val pillen = liste.map { v ->
+                text(v.name, 17f, dick = true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(14), 0, dp(14), 0)
+                    height = dp(44)
+                    background = GradientDrawable().apply { cornerRadius = dpf(22f); setColor(Color.WHITE); setStroke(dp(2), Color.BLACK) }
+                    contentDescription = "${v.name} aufschreiben"
+                    setOnClickListener {
+                        // getippte Sachen davor (z. B. „Brot, Mi“ → Brot und Milch) kommen mit
+                        val davor = if (letztes.isBlank()) teile else teile.dropLast(1)
+                        drauf(davor + v.name, null)
+                    }
+                }
             }
-            knoepfe += k
-            raster.addView(k, android.widget.GridLayout.LayoutParams(
-                android.widget.GridLayout.spec(i / 2, 1f), android.widget.GridLayout.spec(i % 2, 1f)
-            ).apply { width = 0; height = dp(44); setMargins(dp(3), dp(4), dp(3), dp(4)) })
+            fliessen(pillen, breite, abstand = dp(8)).forEach { r ->
+                (r.getChildAt(0) as LinearLayout).setPadding(0, dp(3), 0, dp(3))
+                vorschlagFeld.addView(r, breit())
+            }
+            if (liste.isEmpty()) vorschlagFeld.addView(text(if (letztes.isBlank()) "Hier erscheint, was du oft kaufst." else "Neu für Braininger. Häkchen nimmt es.", 15f)
+                .apply { setPadding(0, dp(4), 0, dp(4)) })
         }
+
+        inhalt.addView(ueberschrift("Anderer Gang"), breit())
+        val (raster, k) = gangRaster(null, dp(44)) { i ->
+            val teile = Daten.zerlegen(feld.text.toString())
+            if (teile.isNotEmpty()) drauf(teile, i)
+        }
+        knoepfe = k
         inhalt.addView(raster, breit())
 
         feld.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
-                geraten = Daten.abteilungRaten(s?.toString().orEmpty())
-                markieren()
-                // die Gang-Knöpfe liegen oft unter der Tastatur: der geratene Gang steht deshalb auch hier oben
-                bestaetigung.text = if (s.isNullOrBlank()) zuletztHinzu?.let { "Auf der Liste: $it" } ?: " "
-                    else "Kommt zu ${Daten.ABTEILUNGEN[geraten]}. Häkchen unten rechts nimmt es."
+                if (s.isNullOrBlank()) zeile.text = if (geradeDrauf.isEmpty()) " " else "Drauf: " + geradeDrauf.take(6).joinToString(", ")
+                neuZeigen()
             }
         })
-        feld.setOnEditorActionListener { _, _, _ -> nehmen(geraten); true }
-        markieren()
+        feld.setOnEditorActionListener { _, _, _ ->
+            val teile = Daten.zerlegen(feld.text.toString())
+            if (teile.isNotEmpty()) drauf(teile, null)
+            true
+        }
+        zeile.text = if (geradeDrauf.isEmpty()) " " else "Drauf: " + geradeDrauf.take(6).joinToString(", ")
+        neuZeigen()
 
         // falls die Tastatur viel Platz nimmt: lieber verschieben als abschneiden (nur auf dieser Seite)
         spalte.addView(android.widget.ScrollView(this).apply { addView(inhalt) },

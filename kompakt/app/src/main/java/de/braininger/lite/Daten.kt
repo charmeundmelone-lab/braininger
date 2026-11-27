@@ -202,7 +202,7 @@ object Daten {
             val name = x.optString("sache").trim()
             if (name.isBlank() || !schonDa.add(name.lowercase(Locale.GERMANY))) continue
             val k = x.optString("k")
-            liste += Sache(k, name, "", x.optInt("abteilung", ABTEILUNGEN.size - 1), p.getString(k, null) == "ja",
+            liste += Sache(k, name, "", gelernt(c, name) ?: x.optInt("abteilung", ABTEILUNGEN.size - 1), p.getString(k, null) == "ja",
                 x.optString("laden").ifBlank { "Supermarkt" })
         }
         for (e in alle) {
@@ -219,7 +219,9 @@ object Daten {
                 val details = listOf(x.optString("menge"), x.optString("details"), x.optString("wer_holt").let { if (it.isNotBlank()) "$it holt" else "" })
                     .filter { it.isNotBlank() && it != "null" }.joinToString(" · ")
                 val roh = x.optString("abteilung")
-                val abt = KENNUNGEN.indexOf(roh).takeIf { it >= 0 } ?: ABTEILUNGEN.indexOf(roh).takeIf { it >= 0 } ?: (ABTEILUNGEN.size - 1)
+                val vomLaptop = KENNUNGEN.indexOf(roh).takeIf { it >= 0 } ?: ABTEILUNGEN.indexOf(roh).takeIf { it >= 0 } ?: (ABTEILUNGEN.size - 1)
+                // Jans Korrektur gilt vor dem Laptop; „Sonstiges“ vom Laptop wird lieber geraten
+                val abt = gelernt(c, name) ?: if (vomLaptop == ABTEILUNGEN.size - 1) abteilungRaten(name) else vomLaptop
                 val laden = x.optString("laden").takeIf { it.isNotBlank() && it != "null" } ?: "Supermarkt"
                 liste += Sache(s, name, details, abt, zustand == "ja", laden, alt)
             }
@@ -301,10 +303,93 @@ object Daten {
     private fun eigeneSpeichern(c: Context, liste: List<JSONObject>) =
         c.getSharedPreferences(EIGENE, 0).edit().putString("liste", org.json.JSONArray(liste).toString()).apply()
 
-    fun hinzufuegen(c: Context, sache: String, abteilung: Int) {
-        val neu = JSONObject().put("k", "m:${System.currentTimeMillis()}").put("sache", sache.trim())
+    /** Fügt hinzu, wenn die Sache nicht schon offen auf der Liste steht. false = stand schon drauf. */
+    fun hinzufuegen(c: Context, sache: String, abteilung: Int, offen: List<Sache> = emptyList()): Boolean {
+        val name = sache.trim().replaceFirstChar { it.titlecase(Locale.GERMANY) }
+        if (name.isBlank() || offen.any { it.sache.equals(name, ignoreCase = true) }) return false
+        val neu = JSONObject().put("k", "m:${System.currentTimeMillis()}").put("sache", name)
             .put("abteilung", abteilung).put("laden", "Supermarkt")
         eigeneSpeichern(c, listOf(neu) + eigene(c))
+        verlaufMerken(c, name, abteilung)
+        return true
+    }
+
+    /** „Milch, Eier und Brot“ (getippt oder per Tastatur-Mikrofon diktiert) → drei Sachen. */
+    fun zerlegen(eingabe: String): List<String> =
+        eingabe.split(Regex(",|;|\\n|\\s+und\\s+|\\s+\\+\\s+", RegexOption.IGNORE_CASE)).map { it.trim(' ', '.') }
+            .filter { it.isNotBlank() }
+
+    // ----- Gelernte Gänge: was Jan einmal einem Gang zugeordnet hat, steht dort für immer (auch Laptop-Sachen)
+
+    private fun gangSchluessel(name: String) = "gang:" + name.trim().lowercase(Locale.GERMANY)
+
+    fun gangLernen(c: Context, name: String, abteilung: Int) {
+        c.getSharedPreferences(PREFS, 0).edit().putInt(gangSchluessel(name), abteilung).apply()
+        verlaufMerken(c, name, abteilung, zaehlen = false)
+    }
+
+    private fun gelernt(c: Context, name: String): Int? =
+        c.getSharedPreferences(PREFS, 0).getInt(gangSchluessel(name), -1).takeIf { it >= 0 }
+
+    /** Gang für eine neue Sache: gelernt > aus dem Verlauf bekannt > Stichwort. */
+    fun gangFuer(c: Context, name: String): Int =
+        gelernt(c, name) ?: verlauf(c).optJSONObject(name.trim().lowercase(Locale.GERMANY))?.optInt("abt", -1)?.takeIf { it >= 0 }
+        ?: abteilungRaten(name)
+
+    // ----- Verlauf: alles, was je auf der Liste stand, für Vorschläge beim Schreiben
+
+    private const val VERLAUF = "lite_verlauf"
+
+    private fun verlauf(c: Context): JSONObject = try {
+        JSONObject(c.getSharedPreferences(VERLAUF, 0).getString("v", "{}")!!)
+    } catch (_: Exception) { JSONObject() }
+
+    private fun verlaufMerken(c: Context, name: String, abteilung: Int, zaehlen: Boolean = true) {
+        val v = verlauf(c)
+        val k = name.trim().lowercase(Locale.GERMANY)
+        val alt = v.optJSONObject(k) ?: JSONObject().put("name", name.trim()).put("n", 0)
+        alt.put("abt", abteilung).put("t", System.currentTimeMillis())
+        if (zaehlen) alt.put("n", alt.optInt("n") + 1)
+        v.put(k, alt)
+        c.getSharedPreferences(VERLAUF, 0).edit().putString("v", v.toString()).apply()
+    }
+
+    class Vorschlag(val name: String, val abteilung: Int)
+
+    /**
+     * Vorschläge zum Antippen: was Jan oft kauft (aus allen Aufnahmen und dem Verlauf), ohne das, was schon offen
+     * auf der Liste steht. Mit Eingabe nur Passendes (Wortanfang zuerst).
+     */
+    fun vorschlaege(c: Context, alle: List<Eintrag>, offen: List<Sache>, eingabe: String, anzahl: Int): List<Vorschlag> {
+        val zahl = mutableMapOf<String, Int>()
+        val namen = mutableMapOf<String, String>()
+        val zuletzt = mutableMapOf<String, Long>()
+        for (e in alle) {
+            val a = e.erg?.optJSONArray("einkauf") ?: continue
+            for (i in 0 until a.length()) {
+                val n = a.optJSONObject(i)?.optString("sache")?.trim()?.replace(Regex("\\s*\\(\\?\\)$"), "") ?: continue
+                if (n.isBlank() || n == "null") continue
+                val k = n.lowercase(Locale.GERMANY)
+                zahl[k] = (zahl[k] ?: 0) + 1
+                namen.putIfAbsent(k, n)
+                zuletzt[k] = maxOf(zuletzt[k] ?: 0L, e.start?.time ?: 0L)
+            }
+        }
+        val v = verlauf(c)
+        v.keys().forEach { k ->
+            val o = v.optJSONObject(k) ?: return@forEach
+            zahl[k] = (zahl[k] ?: 0) + o.optInt("n")
+            namen[k] = o.optString("name", k)
+            zuletzt[k] = maxOf(zuletzt[k] ?: 0L, o.optLong("t"))
+        }
+        val schonDa = offen.map { it.sache.lowercase(Locale.GERMANY) }.toSet()
+        val e = eingabe.trim().lowercase(Locale.GERMANY)
+        return zahl.keys.asSequence()
+            .filter { it !in schonDa && (e.isEmpty() || it.contains(e)) && it != e }
+            .sortedWith(compareBy<String>({ if (e.isNotEmpty() && !it.startsWith(e)) 1 else 0 }, { -(zahl[it] ?: 0) }, { -(zuletzt[it] ?: 0L) }))
+            .take(anzahl)
+            .map { Vorschlag(namen[it] ?: it, gangFuer(c, namen[it] ?: it)) }
+            .toList()
     }
 
     /**
