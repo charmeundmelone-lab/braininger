@@ -37,8 +37,9 @@ keine Google-Dienste). Zweig `kompakt-lite`, gebaut von `.github/workflows/kompa
 - Markierung: Lauter kurz drücken, während eine Aufnahme läuft = „das war wichtig“ (ein kurzes Tippen als Vibration).
   Landet als Sekunde in `info.json → markierungen`; das Laptop-Programm gibt sie Claude schon mit.
 - Einkauf nach Abteilungen im Laden, die ganze Zeile hakt ab, „Leeren“ rechts neben „Im Korb“; der Korb leert sich sonst jeden Morgen um 4 Uhr von selbst.
-- Aufnehmen: großer Knopf oder **Lauter-Taste 1 Sekunde halten** (auch bei dunklem Bildschirm, auch in anderen Apps,
-  die die Taste nicht selbst nutzen). Start = einmal lang vibrieren, Stopp = zweimal kurz, stummes Mikrofon = dreimal lang.
+- Aufnehmen: großer Knopf. **Seit 10.11. startet die Lauter-Taste keine Aufnahme mehr** (ein versehentliches Halten
+  startete am 9.11. eine 17-Stunden-Aufnahme). Während einer Aufnahme: Lauter 1 Sekunde halten = Stopp, kurz = Markierung.
+  Höchstdauer 4 Stunden. Start = einmal lang vibrieren, Stopp = zweimal kurz, stummes Mikrofon = dreimal lang.
 - Warnt, sobald das Mikrofon 2 s lang nur Stille liefert, auch mitten in der Aufnahme: Offline+ (trennt die Mikrofone
   per Hardware, ≥ 90 % der Werte praktisch 0) oder Android-Sperre (`AudioRecordingConfiguration.isClientSilenced`).
 - Schickt fertige Aufnahmen an den Laptop und holt die Ergebnisse ab: Kurzfassung, Notizen, Aufgaben mit Frist, Einkauf.
@@ -82,6 +83,13 @@ hebt bei Bedarf die Akku-Einschränkung auf und stößt den Abgleich in der App 
 gleicht zusätzlich beim Laden alle 15 Minuten ab. Aufnahmen landen im Drive-Eingang ohne `"auswertung": "handy"`, das
 normale Laptop-Programm wertet sie ganz aus.
 Einmalig nach Neuinstallation der App: `python kompakt_empfang.py einrichten` (gibt den Schlüssel per adb).
+
+Gestoppte App (gelöst am 27.11.2026): Android beendete Lite wegen Speichermangel, danach stand sie auf `stopped=true`.
+In dem Zustand kommt der Abgleich-Broadcast nicht an, auf MuditaOS K 2.0 auch nicht mit `--include-stopped-packages`;
+die Aufnahme von 08:32 lag deshalb zwei Stunden am Kompakt. Die Kabelwache prüft jetzt vor jedem Anstoß
+`dumpsys package` und ruft bei `stopped=true` die unsichtbare `StartActivity` mit `--es was wecken` auf (nur per adb
+erlaubt, `WRITE_SECURE_SETTINGS`). Die hält den Dienst bereit und gleicht ab; der Bildschirm bleibt, wie er war.
+Getestet mit `am force-stop` (0.1.31). Ohne Kabel bleibt eine gestoppte App gestoppt, bis Jan sie öffnet.
 WLAN ist bewusst aus: das Öffnen eines Ports im Netz hat der Auto-Mode blockiert, Jan müsste es selbst freigeben.
 
 ## Prüfen per adb
@@ -93,7 +101,10 @@ WLAN ist bewusst aus: das Öffnen eines Ports im Netz hat der Auto-Mode blockier
   Am Laptop dazu die ID in `daten/endgueltig_geloescht.json`, `daten/aufnahmen/<id>` und den Eingang-Ordner entfernen.
 
 ## Offen
-- Echte Lauter-Taste von Jan probieren lassen, Offline+-Warnung mit echtem Schalter, Akku über einen Tag mit Dienst.
+- Offline+-Warnung mit echtem Schalter, Akku über einen Tag mit Dienst.
+- Nach MuditaOS K 2.0 (21.11.) geprüft am 27.11.: Rechte, Mikrofon, Abgleich ok; das Update hatte die
+  die Akku-Einschränkung stand am 27.11. wieder auf „ignore“ (Ursache unklar, Update oder Mudita selbst), der Laptop
+  hob sie beim Anstecken auf.
 - Geprüft und verworfen (8.11.): „Abgelegt“-Bildschirm nach dem Stoppen (Vibration reicht, E-Ink würde zweimal
   flackern), Fragen an alle Notizen (Antwort käme erst am Kabel), Tageszeile auf der Startseite (steht im Tagebuch).
   Nachsprechen ist inzwischen als Knopf „Weitersprechen“ gebaut.
